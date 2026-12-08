@@ -28,6 +28,8 @@ services:
 
   telegram-immich-drop:
     container_name: telegram-immich-drop
+    image: ghcr.io/stargest/telegram-immich-drop:${BOT_VERSION:-latest}
+    # docker compose build makes the same image from the source
     build: .
     restart: unless-stopped
     # time to finish running uploads, keep above shutdownGrace

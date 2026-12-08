@@ -70,8 +70,8 @@ The `/albums` command or the button in `/settings`. When a card has an album, th
 
 ## Requirements
 
-- Docker and Docker Compose v2
-- Immich reachable from the bot container
+- Docker and Docker Compose v2, amd64 or arm64
+- Immich reachable from the bot container. Tested only with Immich 3.4.1. Other versions may change the API, please report what breaks
 - Go 1.26 only for a local build
 
 ## Tokens
@@ -119,6 +119,7 @@ Optional:
 | `LOCALES_DIR` | directory with locale files, default `./locales` |
 | `DEBUG` | `true` turns on `/gpx`, default `false` |
 | `TRACKER_PORT` | host port of the tracker endpoint, default 8080 |
+| `BOT_VERSION` | image tag from ghcr.io, default `latest` |
 | `BOT_UID`, `BOT_GID` | user of the bot container, default 101 (same as `telegram-bot-api`) |
 
 Generate the key:
@@ -148,9 +149,14 @@ mkdir -p data && sudo chown -R 101:101 data
 ```
 
 ```bash
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose logs -f telegram-immich-drop
 ```
+
+The image comes from `ghcr.io/stargest/telegram-immich-drop`. `BOT_VERSION` in `.env` pins a release, for example `1.0.0`, the default is `latest`. To build from the source instead, run `docker compose up -d --build`.
+
+Update: `docker compose pull && docker compose up -d`. Database migrations run by themselves at start, back up `./data` before an update.
 
 On the first start the bot calls `logOut` on the cloud Bot API. Without it the local server gets no updates. The call is made once.
 
@@ -250,6 +256,10 @@ Back up `./data` and `.env`. Without `ENCRYPTION_KEY` the stored Immich keys can
 - Encrypted OwnTracks is not supported.
 - One date and one location per album message. Files from different places need the card buttons.
 - Deleted assets go to the Immich trash (`force=false`) and can be restored.
+
+## Security
+
+See [SECURITY.md](SECURITY.md).
 
 ## License
 

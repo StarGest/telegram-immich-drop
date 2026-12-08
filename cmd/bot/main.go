@@ -21,6 +21,9 @@ import (
 	"github.com/StarGest/telegram-immich-drop/internal/tracker"
 )
 
+// set at build time with -ldflags "-X main.version=..."
+var version = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
@@ -103,6 +106,7 @@ func run() error {
 	}
 
 	logger.Info("started",
+		"version", version,
 		"db", cfg.DBPath,
 		"tracker_listen", cfg.TrackerListenAddr,
 		"admins", len(cfg.AdminIDs),

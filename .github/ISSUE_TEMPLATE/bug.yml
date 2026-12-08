@@ -1,0 +1,46 @@
+name: Bug
+description: Something does not work. Russian is fine too
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The bot is tested only with Immich 3.4.1. If you run another version, say so below.
+        Remove tokens, API keys, tracker links and coordinates from logs before posting.
+  - type: input
+    id: bot_version
+    attributes:
+      label: Bot version
+      description: Image tag or the "version" field from the "started" log line
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: immich_version
+    attributes:
+      label: Immich version
+      placeholder: 3.4.1
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it runs
+      options:
+        - image from ghcr.io
+        - built from source
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got. A screenshot of the card helps
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "docker compose logs --since 30m telegram-immich-drop, LOG_LEVEL=debug gives more"
+      render: text

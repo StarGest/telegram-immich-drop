@@ -70,8 +70,8 @@ Self-hosted Telegram-бот. Отправьте ему фото или виде�
 
 ## Требования
 
-- Docker и Docker Compose v2
-- Immich, доступный из контейнера бота
+- Docker и Docker Compose v2, amd64 или arm64
+- Immich, доступный из контейнера бота. Проверено только на Immich 3.4.1. В других версиях API может отличаться, если что-то сломалось, напишите в issue
 - Go 1.26 только для локальной сборки
 
 ## Токены
@@ -119,6 +119,7 @@ cp .env.example .env
 | `LOCALES_DIR` | каталог с файлами переводов, по умолчанию `./locales` |
 | `DEBUG` | `true` включает `/gpx`, по умолчанию `false` |
 | `TRACKER_PORT` | порт трекеров на хосте, по умолчанию 8080 |
+| `BOT_VERSION` | тег образа из ghcr.io, по умолчанию `latest` |
 | `BOT_UID`, `BOT_GID` | пользователь контейнера бота, по умолчанию 101 (как у `telegram-bot-api`) |
 
 Ключ шифрования:
@@ -148,9 +149,14 @@ mkdir -p data && sudo chown -R 101:101 data
 ```
 
 ```bash
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose logs -f telegram-immich-drop
 ```
+
+Образ берётся из `ghcr.io/stargest/telegram-immich-drop`. `BOT_VERSION` в `.env` закрепляет релиз, например `1.0.0`, по умолчанию `latest`. Собрать из исходников: `docker compose up -d --build`.
+
+Обновление: `docker compose pull && docker compose up -d`. Миграции базы применяются сами при старте, перед обновлением сделайте копию `./data`.
 
 При первом запуске бот вызывает `logOut` на облачном Bot API. Без этого локальный сервер не получает апдейты. Вызов делается один раз.
 
@@ -250,6 +256,10 @@ OwnTracks (Android, iOS):
 - Зашифрованный OwnTracks не поддерживается.
 - Одна дата и одно гео на сообщение с альбомом. Файлы из разных мест правятся кнопками карточки.
 - Удалённые ассеты попадают в корзину Immich (`force=false`) и восстанавливаются.
+
+## Безопасность
+
+См. [SECURITY.md](SECURITY.md).
 
 ## Лицензия
 

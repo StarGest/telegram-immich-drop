@@ -1,0 +1,16 @@
+name: Feature request
+description: Something the bot should do. Russian is fine too
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The task, not the solution. For example "send a whole Google Photos export"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: Buttons, commands, settings, if you have an idea
