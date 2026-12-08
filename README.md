@@ -2,7 +2,7 @@
 
 # Immich Telegram bot
 
-Self-hosted Telegram bot. Send it a photo or video and it lands in Immich with the capture date, coordinates and description set. Coordinates come from your tracker history (Traccar Client, OwnTracks) or from neighbouring uploads.
+Self-hosted Telegram bot for Immich. Send it a photo or video and it lands in Immich with the capture date, GPS coordinates and description set. Coordinates come from your Traccar Client or OwnTracks history, or from neighbouring uploads. Live Photo, albums and shared links work too.
 
 The bot talks to a local Telegram Bot API server, so files up to 2 GB work. That is a hard Telegram limit. A bigger file is not downloaded and the bot says so in the chat.
 
