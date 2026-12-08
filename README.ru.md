@@ -6,6 +6,10 @@ Self-hosted Telegram-бот для Immich. Отправьте ему фото и
 
 Бот работает с локальным сервером Telegram Bot API, поэтому подходят файлы до 2 ГБ. Это жёсткий лимит Telegram. Файл больше не скачивается, бот сразу пишет об этом в чат.
 
+| Карточка загрузки | Альбом | Публичная ссылка | Настройки |
+|---|---|---|---|
+| <img src="doc/screenshots/ru-upload-result-card.jpg" width="200"> | <img src="doc/screenshots/ru-album.jpg" width="200"> | <img src="doc/screenshots/ru-share-link.jpg" width="200"> | <img src="doc/screenshots/ru-bot-settings.jpg" width="200"> |
+
 ## Что умеет
 
 ### Файлы

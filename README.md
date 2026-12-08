@@ -6,6 +6,10 @@ Self-hosted Telegram bot for Immich. Send it a photo or video and it lands in Im
 
 The bot talks to a local Telegram Bot API server, so files up to 2 GB work. That is a hard Telegram limit. A bigger file is not downloaded and the bot says so in the chat.
 
+| Upload card | Album | Public link | Settings |
+|---|---|---|---|
+| <img src="doc/screenshots/en-upload-result-card.jpg" width="200"> | <img src="doc/screenshots/en-album.jpg" width="200"> | <img src="doc/screenshots/en-share-link.jpg" width="200"> | <img src="doc/screenshots/en-bot-settings.jpg" width="200"> |
+
 ## What it does
 
 ### Files
