@@ -218,6 +218,11 @@ func cardKeyboard(l *i18n.Locale, b db.Batch, user db.User, retryable int, now t
 		{Text: l.T("card.btn_desc"), CallbackData: prefix + "desc"},
 		{Text: l.T("card.btn_album"), CallbackData: prefix + "album"},
 	})
+	if b.AlbumID != nil && *b.AlbumID != "" && b.Status != db.BatchDeleted {
+		rows = append(rows, []models.InlineKeyboardButton{
+			{Text: l.T("card.btn_album_manage"), CallbackData: "am:n:" + *b.AlbumID},
+		})
+	}
 
 	if retryable > 0 && b.Status != db.BatchDeleted {
 		rows = append(rows, []models.InlineKeyboardButton{

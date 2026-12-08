@@ -39,6 +39,11 @@ type User struct {
 
 	// empty means BOT_LANG
 	Lang string
+
+	ImmichUserID string
+	AlbumCtx     string
+	LinkCtx      string
+	NotifySince  int64
 }
 
 func (d *DB) EnsureUser(ctx context.Context, tgID int64, username string) (User, error) {
@@ -88,7 +93,8 @@ func (d *DB) User(ctx context.Context, tgID int64) (User, bool, error) {
 		        last_caption, last_caption_at,
 
 		        period_album_id, period_album_name, period_album_until,
-		        search_limit, geo_window_hours, tracker_window_minutes, lang
+		        search_limit, geo_window_hours, tracker_window_minutes, lang,
+		        immich_user_id, album_ctx, link_ctx, notify_since
 		   FROM users WHERE tg_id = ?`,
 		tgID,
 	).Scan(&u.TgID, &u.Username, &u.ImmichAPIKeyEnc, &u.ImmichUserName,
@@ -97,7 +103,8 @@ func (d *DB) User(ctx context.Context, tgID int64) (User, bool, error) {
 		&u.LastCaption, &u.LastCaptionAt,
 
 		&u.PeriodAlbumID, &u.PeriodAlbumName, &u.PeriodAlbumUntil, &u.SearchLimit,
-		&u.GeoWindowHours, &u.TrackerWindowMinutes, &u.Lang)
+		&u.GeoWindowHours, &u.TrackerWindowMinutes, &u.Lang,
+		&u.ImmichUserID, &u.AlbumCtx, &u.LinkCtx, &u.NotifySince)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, false, nil
@@ -116,7 +123,8 @@ func (d *DB) ListUsers(ctx context.Context) ([]User, error) {
 		        last_caption, last_caption_at,
 
 		        period_album_id, period_album_name, period_album_until,
-		        search_limit, geo_window_hours, tracker_window_minutes, lang
+		        search_limit, geo_window_hours, tracker_window_minutes, lang,
+		        immich_user_id, album_ctx, link_ctx, notify_since
 		   FROM users ORDER BY created_at`,
 	)
 	if err != nil {
@@ -133,7 +141,8 @@ func (d *DB) ListUsers(ctx context.Context) ([]User, error) {
 			&u.LastCaption, &u.LastCaptionAt,
 
 			&u.PeriodAlbumID, &u.PeriodAlbumName, &u.PeriodAlbumUntil, &u.SearchLimit,
-			&u.GeoWindowHours, &u.TrackerWindowMinutes, &u.Lang); err != nil {
+			&u.GeoWindowHours, &u.TrackerWindowMinutes, &u.Lang,
+			&u.ImmichUserID, &u.AlbumCtx, &u.LinkCtx, &u.NotifySince); err != nil {
 			return nil, fmt.Errorf("db: scan user: %w", err)
 		}
 		users = append(users, u)
@@ -159,6 +168,107 @@ func (d *DB) SetMapProvider(ctx context.Context, tgID int64, provider string) er
 	_, err := d.ExecContext(ctx, `UPDATE users SET map_provider = ? WHERE tg_id = ?`, provider, tgID)
 	if err != nil {
 		return fmt.Errorf("db: set map provider: %w", err)
+	}
+	return nil
+}
+
+func (d *DB) SetImmichUserID(ctx context.Context, tgID int64, id string) error {
+	if _, err := d.ExecContext(ctx, `UPDATE users SET immich_user_id = ? WHERE tg_id = ?`, id, tgID); err != nil {
+		return fmt.Errorf("db: set immich user id: %w", err)
+	}
+	return nil
+}
+
+// link ctx belongs to the album, a new album resets it
+func (d *DB) SetAlbumCtx(ctx context.Context, tgID int64, albumID string) error {
+	if _, err := d.ExecContext(ctx,
+		`UPDATE users SET album_ctx = ?, link_ctx = '' WHERE tg_id = ?`, albumID, tgID); err != nil {
+		return fmt.Errorf("db: set album ctx: %w", err)
+	}
+	return nil
+}
+
+func (d *DB) SetLinkCtx(ctx context.Context, tgID int64, linkID string) error {
+	if _, err := d.ExecContext(ctx, `UPDATE users SET link_ctx = ? WHERE tg_id = ?`, linkID, tgID); err != nil {
+		return fmt.Errorf("db: set link ctx: %w", err)
+	}
+	return nil
+}
+
+func (d *DB) SetNotifySince(ctx context.Context, tgID, since int64) error {
+	if _, err := d.ExecContext(ctx, `UPDATE users SET notify_since = ? WHERE tg_id = ?`, since, tgID); err != nil {
+		return fmt.Errorf("db: set notify since: %w", err)
+	}
+	return nil
+}
+
+// true when the notification was not sent before
+func (d *DB) MarkNotificationSent(ctx context.Context, tgID int64, id string, at int64) (bool, error) {
+	res, err := d.ExecContext(ctx,
+		`INSERT INTO sent_notifications (tg_id, id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+		tgID, id, at)
+	if err != nil {
+		return false, fmt.Errorf("db: mark notification: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("db: mark notification rows: %w", err)
+	}
+	return n == 1, nil
+}
+
+func (d *DB) PruneSentNotifications(ctx context.Context, before int64) error {
+	if _, err := d.ExecContext(ctx, `DELETE FROM sent_notifications WHERE created_at < ?`, before); err != nil {
+		return fmt.Errorf("db: prune notifications: %w", err)
+	}
+	return nil
+}
+
+// a deleted album must not stay behind "same album", the period album or a card
+func (d *DB) ForgetAlbum(ctx context.Context, albumID string) error {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("db: forget album: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmts := []string{
+		`UPDATE users SET last_album_id = '', last_album_name = '', last_album_at = 0 WHERE last_album_id = ?`,
+		`UPDATE users SET period_album_id = '', period_album_name = '', period_album_until = 0 WHERE period_album_id = ?`,
+		`UPDATE users SET album_ctx = '', link_ctx = '' WHERE album_ctx = ?`,
+		`UPDATE batches SET album_id = NULL, album_name = NULL WHERE album_id = ?`,
+	}
+	for _, q := range stmts {
+		if _, err := tx.ExecContext(ctx, q, albumID); err != nil {
+			return fmt.Errorf("db: forget album: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: forget album commit: %w", err)
+	}
+	return nil
+}
+
+// cards, the period album and "same album" keep the name for display
+func (d *DB) RenameAlbum(ctx context.Context, albumID, name string) error {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("db: rename album: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmts := []string{
+		`UPDATE users SET last_album_name = ? WHERE last_album_id = ?`,
+		`UPDATE users SET period_album_name = ? WHERE period_album_id = ?`,
+		`UPDATE batches SET album_name = ? WHERE album_id = ?`,
+	}
+	for _, q := range stmts {
+		if _, err := tx.ExecContext(ctx, q, name, albumID); err != nil {
+			return fmt.Errorf("db: rename album: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: rename album commit: %w", err)
 	}
 	return nil
 }

@@ -18,6 +18,16 @@ const (
 	PendingPeriodDur  = "period_album_duration"
 	PendingSearch     = "search"
 	PendingGPXRange   = "gpx_range"
+
+	// album manager, the album and link ids live in users.album_ctx and link_ctx
+	PendingAlbumNew       = "album_new"
+	PendingAlbumFirstDesc = "album_first_desc"
+	PendingAlbumRename    = "album_rename"
+	PendingAlbumDesc      = "album_desc"
+	PendingLinkDesc       = "link_desc"
+	PendingLinkPassword   = "link_password"
+	PendingLinkSlug       = "link_slug"
+	PendingLinkExpiry     = "link_expiry"
 )
 
 const PendingInputTTL = 10 * time.Minute

@@ -112,6 +112,7 @@ func (t *Bot) settingsKeyboard(user db.User) *models.InlineKeyboardMarkup {
 		{{Text: l.T("texts.btn_search_limit", searchLimitOf(user)), CallbackData: "set:search"}},
 		{{Text: l.T("texts.btn_tracker_window", windowLabel(l, t.trackerWindow(user))), CallbackData: "set:tracker"}},
 		{{Text: l.T("texts.btn_geo_window", t.geoWindow(user)), CallbackData: "set:geo"}},
+		{{Text: l.T("texts.btn_albums"), CallbackData: "am:list:0"}},
 		{{Text: l.T("texts.btn_period_album"), CallbackData: "set:period"}},
 		{{Text: l.T("texts.btn_map", maps.Label(l, user.MapProvider)), CallbackData: "set:map"}},
 		{{Text: l.T("texts.btn_lang", l.Name), CallbackData: "set:lang"}},

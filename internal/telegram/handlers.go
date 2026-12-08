@@ -53,6 +53,8 @@ func (t *Bot) handleText(ctx context.Context, msg *models.Message) {
 		t.sendText(ctx, msg.Chat.ID, helpTextFor(l, t.cfg.IsAdmin(msg.From.ID), t.cfg.Debug))
 	case "/status":
 		t.handleStatus(ctx, msg, *user)
+	case "/albums":
+		t.handleAlbumsCommand(ctx, msg, *user)
 	case "/search":
 		t.handleSearch(ctx, msg, *user, payload, nil)
 	case "/forget":
@@ -140,6 +142,9 @@ func (t *Bot) handlePendingInput(ctx context.Context, msg *models.Message, user 
 	case db.PendingGPXRange:
 		t.applyGPXRangeInput(ctx, msg, user)
 	default:
+		if t.handleAlbumPendingInput(ctx, msg, user, pending) {
+			return
+		}
 		if t.handleBatchPendingInput(ctx, msg, user, pending) {
 			return
 		}
@@ -206,11 +211,15 @@ func (t *Bot) saveImmichKey(ctx context.Context, msg *models.Message, user db.Us
 		t.sendText(ctx, msg.Chat.ID, l.T("handlers.key_save_failed"))
 		return
 	}
+	if err := t.db.SetImmichUserID(ctx, user.TgID, info.ID); err != nil {
+		t.logger.Warn("save immich user id failed", "tg_id", user.TgID, "err", err)
+	}
 	if err := t.db.ClearPendingInput(ctx, user.TgID); err != nil {
 		t.logger.Warn("clear pending failed", "err", err)
 	}
 
 	user.ImmichAPIKeyEnc = encrypted
+	user.ImmichUserID = info.ID
 	user.ImmichUserName = info.DisplayName()
 
 	permissionWarning := ""

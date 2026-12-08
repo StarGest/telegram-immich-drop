@@ -395,7 +395,7 @@ func (t *Bot) createAlbumFromInput(ctx context.Context, msg *models.Message, use
 	}
 
 	ids, _ := t.db.AssetIDs(ctx, batch.BatchID)
-	album, err := t.immich.WithKey(apiKey).CreateAlbum(ctx, name, ids)
+	album, err := t.immich.WithKey(apiKey).CreateAlbum(ctx, name, "", ids)
 	if err != nil {
 		t.logger.Warn("create album failed", "batch_id", batch.BatchID, "err", err)
 		t.sendText(ctx, msg.Chat.ID, l.T("binput.album_create_failed"))

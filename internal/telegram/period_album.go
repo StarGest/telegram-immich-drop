@@ -245,7 +245,7 @@ func (t *Bot) createPeriodAlbumFromInput(ctx context.Context, msg *models.Messag
 		t.sendText(ctx, msg.Chat.ID, l.T("period.connect_immich"))
 		return
 	}
-	album, err := t.immich.WithKey(apiKey).CreateAlbum(ctx, name, nil)
+	album, err := t.immich.WithKey(apiKey).CreateAlbum(ctx, name, "", nil)
 	if err != nil {
 		t.logger.Warn("create period album failed", "err", err)
 		t.sendText(ctx, msg.Chat.ID, l.T("period.album_create_failed"))

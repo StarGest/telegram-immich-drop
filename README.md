@@ -31,6 +31,19 @@ The bot talks to a local Telegram Bot API server, so files up to 2 GB work. That
 - The description button sets one text for all files of the batch, Immich searches by it. On the same screen the last text can be applied again with one tap, or the description cleared.
 - With `IMMICH_PUBLIC_URL` set, the card links to the album in Immich.
 
+### Album management
+
+The `/albums` command or the button in `/settings`. When a card has an album, the "⚙️ Album" button opens it directly.
+
+- Create an album with a name and description, rename it, change or remove the description.
+- Delete an album after a confirmation. The files stay in the library. If the album was the period album or the last album, the bot drops it from there.
+- Members: add an Immich user (the list shows names only), change the role, remove. A new member gets the viewer role.
+- Public links. A new link works for 30 days, metadata and download are on, upload is off. Expiry, password, description and the three flags are changed with buttons.
+- A link gets a short address right away, like `/s/otpusk-2026-k3f9`: the transliterated album name plus a random tail. You can set your own or remove it, then the link is `/share/<key>`.
+- The full link address comes from `IMMICH_PUBLIC_URL`, without it from the external domain in the Immich server settings. With neither, the bot shows only the key.
+- Only the owner can change an album. Albums shared with you are shown read only.
+- When someone adds you to an album (in the bot or in the Immich web), the bot tells you in the chat. It reads Immich notifications every 2 minutes and does not mark them as read. Notifications from before the bot was connected are not sent.
+
 ### Date and time zone
 
 - Date comes from EXIF (with the offset if present), video metadata, the file name (`20240512_143000`) or the time of the original message for forwards.
@@ -89,7 +102,7 @@ Optional:
 
 | Variable | Meaning |
 |---|---|
-| `IMMICH_PUBLIC_URL` | external Immich address, adds an album link to the card |
+| `IMMICH_PUBLIC_URL` | external Immich address, used for the album link on the card and for public link addresses |
 | `TRACKER_MATCH_WINDOW_MINUTES` | how far from the capture time a tracker point may be, default 120 |
 | `BATCH_GEO_FALLBACK_WINDOW_HOURS` | how far a neighbouring upload may be, default 12 |
 | `BATCH_WINDOW_SECONDS` | how long a card waits for more files of an album or archive, default 300 |
@@ -148,7 +161,7 @@ The `telegram-bot-api` image is pinned by digest and has a healthcheck on port 8
 1. Log in to Immich as your own user. A key belongs to an account.
 2. Avatar in the top right corner, Account Settings.
 3. API Keys, New API Key, any name.
-4. Tick these permissions: `asset.upload`, `asset.update`, `asset.delete`, `asset.read`, `album.read`, `album.create`, `album.update`, `map.search`, `user.read`.
+4. Tick these permissions: `asset.upload`, `asset.update`, `asset.delete`, `asset.read`, `album.read`, `album.create`, `album.update`, `album.delete`, `album.share`, `albumAsset.create`, `albumAsset.delete`, `albumUser.create`, `albumUser.update`, `albumUser.delete`, `sharedLink.create`, `sharedLink.read`, `sharedLink.update`, `sharedLink.delete`, `notification.read`, `map.search`, `user.read`.
 5. Create the key and copy it at once. Immich shows it one time.
 
 In the bot send `/start`, then the key in one message. The bot deletes that message and stores the key encrypted with AES-256-GCM.
@@ -205,6 +218,7 @@ Reissuing the tracker link in `/settings` asks for confirmation. The old link st
 | `/start` | settings and tracker link |
 | `/settings` | Immich key, tracker link, time windows, map provider, period album |
 | `/status` | last upload, recent album, last tracker point |
+| `/albums` | albums: create, edit, members, public links |
 | `/search` | search photos and videos in Immich |
 | `/help` | how to send files |
 | `/forget` | delete the point history |

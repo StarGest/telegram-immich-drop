@@ -113,6 +113,7 @@ func (t *Bot) Start(ctx context.Context) {
 	t.logger.Info("telegram bot started", "username", t.username)
 	t.restoreBatches(ctx)
 	go t.runFileJanitor(ctx)
+	go t.runAlbumNotifier(ctx)
 	t.api.Start(ctx)
 	// collecting batches stay open, restoreBatches closes them on the next start
 	t.stopTimers()
@@ -160,6 +161,7 @@ func (t *Bot) commandList(l *i18n.Locale, admin bool) []models.BotCommand {
 		{Command: "start", Description: l.T("bot.cmd_start")},
 		{Command: "settings", Description: l.T("bot.cmd_settings")},
 		{Command: "status", Description: l.T("bot.cmd_status")},
+		{Command: "albums", Description: l.T("bot.cmd_albums")},
 		{Command: "search", Description: l.T("bot.cmd_search")},
 		{Command: "help", Description: l.T("bot.cmd_help")},
 		{Command: "forget", Description: l.T("bot.cmd_forget")},

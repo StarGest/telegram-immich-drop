@@ -50,6 +50,8 @@ func (t *Bot) handleCallback(ctx context.Context, cq *models.CallbackQuery) {
 		t.handleBatchCallback(ctx, cq, user, rest, &answer)
 	case "al":
 		t.handleAlbumCallback(ctx, cq, user, rest)
+	case "am":
+		t.handleAlbumManagerCallback(ctx, cq, user, rest)
 	case "s":
 		t.handleSearchCallback(ctx, cq, user, rest)
 	case "gpx":
