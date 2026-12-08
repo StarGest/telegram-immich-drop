@@ -1,0 +1,8 @@
+.env
+data
+*.db
+*.db-*
+bin
+immich-openapi-specs.json
+CLAUDE.md
+.git

@@ -1,0 +1,11 @@
+.env
+data/
+*.db
+*.db-shm
+*.db-wal
+bin/
+telegram-immich-drop
+telegram-immich-drop.exe
+CLAUDE.md
+*.gpx
+immich-openapi-specs.json

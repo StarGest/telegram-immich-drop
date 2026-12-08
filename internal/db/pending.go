@@ -1,0 +1,79 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+const (
+	PendingImmichKey  = "immich_key"
+	PendingDate       = "date"
+	PendingGeoText    = "geo_text"
+	PendingDesc       = "description"
+	PendingAlbumName  = "album_name"
+	PendingPeriodName = "period_album_name"
+	PendingPeriodDur  = "period_album_duration"
+	PendingSearch     = "search"
+	PendingGPXRange   = "gpx_range"
+)
+
+const PendingInputTTL = 10 * time.Minute
+
+type PendingInput struct {
+	TgID            int64
+	Kind            string
+	BatchID         *int64
+	PromptMessageID *int64
+	ExpiresAt       int64
+}
+
+func (d *DB) SetPendingInput(ctx context.Context, p PendingInput) error {
+	_, err := d.ExecContext(ctx,
+		`INSERT INTO pending_input (tg_id, kind, batch_id, prompt_message_id, expires_at)
+		 VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT (tg_id) DO UPDATE SET
+		   kind = excluded.kind,
+		   batch_id = excluded.batch_id,
+		   prompt_message_id = excluded.prompt_message_id,
+		   expires_at = excluded.expires_at`,
+		p.TgID, p.Kind, p.BatchID, p.PromptMessageID, p.ExpiresAt,
+	)
+	if err != nil {
+		return fmt.Errorf("db: set pending input: %w", err)
+	}
+	return nil
+}
+
+func (d *DB) PendingInput(ctx context.Context, tgID int64, now time.Time) (PendingInput, bool, error) {
+	var p PendingInput
+	err := d.QueryRowContext(ctx,
+		`SELECT tg_id, kind, batch_id, prompt_message_id, expires_at
+		   FROM pending_input WHERE tg_id = ?`,
+		tgID,
+	).Scan(&p.TgID, &p.Kind, &p.BatchID, &p.PromptMessageID, &p.ExpiresAt)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return PendingInput{}, false, nil
+	}
+	if err != nil {
+		return PendingInput{}, false, fmt.Errorf("db: get pending input: %w", err)
+	}
+
+	if p.ExpiresAt <= now.Unix() {
+		if err := d.ClearPendingInput(ctx, tgID); err != nil {
+			return PendingInput{}, false, err
+		}
+		return PendingInput{}, false, nil
+	}
+	return p, true, nil
+}
+
+func (d *DB) ClearPendingInput(ctx context.Context, tgID int64) error {
+	if _, err := d.ExecContext(ctx, `DELETE FROM pending_input WHERE tg_id = ?`, tgID); err != nil {
+		return fmt.Errorf("db: clear pending input: %w", err)
+	}
+	return nil
+}
