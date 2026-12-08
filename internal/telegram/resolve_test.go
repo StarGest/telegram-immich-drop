@@ -205,6 +205,23 @@ func TestCardTextBatchLabel(t *testing.T) {
 	}
 }
 
+func TestCardTextCollectingHeader(t *testing.T) {
+	group := "g1"
+	batch := db.Batch{
+		BatchID: 1, Status: db.BatchCollecting, Timezone: "UTC",
+		TargetTimestamp: 1_700_000_000, PhotosCount: 3, MediaGroupID: &group,
+	}
+	l := i18n.Get("en")
+
+	if got := cardText(l, batch, "", maps.Default, "uploading", ""); !strings.Contains(got, "Uploading") {
+		t.Errorf("a file in flight must say uploading: %q", got)
+	}
+	got := cardText(l, batch, "", maps.Default, "", "")
+	if strings.Contains(got, "Uploading") || !strings.Contains(got, "Uploaded: 3") {
+		t.Errorf("an idle open batch is uploaded: %q", got)
+	}
+}
+
 func TestDocumentKind(t *testing.T) {
 	cases := []struct {
 		name, mime, kind, outMIME string

@@ -19,10 +19,11 @@ func cardText(l *i18n.Locale, b db.Batch, publicURL, mapProvider, stage, place s
 	total := b.PhotosCount + b.VideosCount
 	kinds := cardKinds(l, b.PhotosCount, b.VideosCount)
 
-	switch b.Status {
-	case db.BatchCollecting:
+	// a batch stays open for BATCH_WINDOW after the last file, idle means the files are already in immich
+	switch {
+	case b.Status == db.BatchCollecting && (stage != "" || total == 0):
 		out.WriteString(l.T("card.collecting", total, l.Plural("card.file_plural", total)))
-	case db.BatchFailed:
+	case b.Status == db.BatchFailed:
 		out.WriteString(l.T("card.failed"))
 	default:
 		out.WriteString(l.T("card.uploaded", total, l.Plural("card.file_plural", total)))
