@@ -9,3 +9,6 @@ telegram-immich-drop.exe
 CLAUDE.md
 *.gpx
 immich-openapi-specs.json
+.claude/
+.claudeignore
+.api/

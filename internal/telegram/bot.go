@@ -61,6 +61,9 @@ type Bot struct {
 	searchToken  map[int64]uint64
 
 	uploadSem chan struct{}
+
+	faceMu       sync.Mutex
+	faceSessions map[int64]*faceSession
 }
 
 func New(ctx context.Context, cfg *config.Config, database *db.DB, cipher *crypto.Cipher,
@@ -89,6 +92,7 @@ func New(ctx context.Context, cfg *config.Config, database *db.DB, cipher *crypt
 		signer:         medialink.NewSigner(cfg.MediaSigningSecret, cfg.MediaSigningSecretOld, medialink.DefaultBucket),
 		inlineSlots:    newSlotSet(),
 		uploadSem:      make(chan struct{}, max(1, cfg.MaxConcurrentUploads)),
+		faceSessions:   make(map[int64]*faceSession),
 	}
 
 	api, err := bot.New(cfg.BotToken,
@@ -121,6 +125,7 @@ func (t *Bot) Start(ctx context.Context) {
 	t.restoreBatches(ctx)
 	go t.runFileJanitor(ctx)
 	go t.runAlbumNotifier(ctx)
+	go t.runFaceJanitor(ctx)
 	t.api.Start(ctx)
 	// collecting batches stay open, restoreBatches closes them on the next start
 	t.stopTimers()
@@ -170,6 +175,7 @@ func (t *Bot) commandList(l *i18n.Locale, admin bool) []models.BotCommand {
 		{Command: "status", Description: l.T("bot.cmd_status")},
 		{Command: "albums", Description: l.T("bot.cmd_albums")},
 		{Command: "search", Description: l.T("bot.cmd_search")},
+		{Command: "face", Description: l.T("bot.cmd_face")},
 		{Command: "help", Description: l.T("bot.cmd_help")},
 		{Command: "forget", Description: l.T("bot.cmd_forget")},
 	}
@@ -260,6 +266,8 @@ func (t *Bot) handleUpdate(ctx context.Context, b *bot.Bot, update *models.Updat
 		t.handleText(ctx, msg)
 	case msg.Location != nil:
 		t.handleLocation(ctx, msg, edited)
+	case msg.Contact != nil:
+		t.handleContact(ctx, msg)
 	case isMediaMessage(msg):
 		t.handleMedia(ctx, msg)
 	}
@@ -301,6 +309,14 @@ func (t *Bot) authorize(ctx context.Context, msg *models.Message) (*db.User, boo
 		return nil, false
 	}
 	return &user, true
+}
+
+func (t *Bot) handleContact(ctx context.Context, msg *models.Message) {
+	user, ok := t.authorize(ctx, msg)
+	if !ok {
+		return
+	}
+	t.handleFaceContact(ctx, msg, *user)
 }
 
 func (t *Bot) sendText(ctx context.Context, chatID any, text string) *models.Message {

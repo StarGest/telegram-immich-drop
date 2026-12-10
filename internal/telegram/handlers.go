@@ -50,6 +50,9 @@ func (t *Bot) handleText(ctx context.Context, msg *models.Message) {
 	}
 
 	if !isCommand {
+		if t.handleFaceText(ctx, msg, *user) {
+			return
+		}
 		t.sendText(ctx, msg.Chat.ID, l.T("handlers.send_media"))
 		return
 	}
@@ -65,6 +68,8 @@ func (t *Bot) handleText(ctx context.Context, msg *models.Message) {
 		t.handleAlbumsCommand(ctx, msg, *user)
 	case "/search":
 		t.handleSearch(ctx, msg, *user, payload, nil)
+	case "/face":
+		t.handleFaceCommand(ctx, msg, *user)
 	case "/forget":
 		t.handleForgetAsk(ctx, msg, *user)
 	case "/allow":

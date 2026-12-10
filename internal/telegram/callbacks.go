@@ -56,6 +56,8 @@ func (t *Bot) handleCallback(ctx context.Context, cq *models.CallbackQuery) {
 		t.handleAlbumManagerCallback(ctx, cq, user, rest)
 	case "s":
 		t.handleSearchCallback(ctx, cq, user, rest)
+	case "f":
+		t.handleFaceCallback(ctx, cq, user, rest, &answer)
 	case "gpx":
 		if t.cfg.Debug {
 			t.handleGPXCallback(ctx, cq, user, rest)

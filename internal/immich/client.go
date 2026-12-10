@@ -147,7 +147,8 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body []byte, o
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	// people list and exif search pages are far above 64k
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return fmt.Errorf("immich: read response: %w", err)
 	}

@@ -64,6 +64,21 @@ The `/albums` command or the button in `/settings`. When a card has an album, th
 - The location button takes a Telegram point or an address. When the full address finds nothing, the bot tries parts of it and offers options.
 - The card shows the place name, where the coordinates came from and a link to OpenStreetMap, Google Maps or Yandex Maps.
 
+### People
+
+The `/face` command works in one message that the bot edits in place.
+
+- Menu with stats: people found, named, waiting for a name, hidden.
+- Queue: unnamed people one after another, with a skip button.
+- Catalogs of named and hidden people, page by page. Type part of a name to search. The search forgives typos, letter case and a wrong keyboard layout.
+- The queue and the hidden list come in random order. People you have not seen yet go first, so after a restart you do not flip through the same faces again.
+- Person card: face crops in a grid of 4 or 6, or one at a time. Photos are shuffled, so one day of shots does not fill the first pages. The current cover has a yellow frame and a star. A star button under the grid sets the cover in one tap.
+- Name (text in the chat or a Telegram contact), birthday (buttons or typed as `DD.MM.YYYY`), hide, unhide, merge.
+- If a typed name already exists, the bot offers to merge or keep a separate profile.
+- Merge cannot be undone. The bot sends a collage first: on the left faces of the cluster that goes in, on the right the profile that stays. Then it asks once more before the merge.
+
+The session lives 20 minutes without actions and is kept in memory. After a bot restart send `/face` again. Covers set from the bot and the people you have seen are kept in the bot database. Immich does not tell which photo is the cover, so a cover set in the Immich web UI shows only as the first frame.
+
 ### Users and other
 
 - Several users, each with their own Immich API key and tracker link. A file goes to the library of the user who sent it.
@@ -188,7 +203,7 @@ The `telegram-bot-api` image is pinned by digest and has a healthcheck on port 8
 1. Log in to Immich as your own user. A key belongs to an account.
 2. Avatar in the top right corner, Account Settings.
 3. API Keys, New API Key, any name.
-4. Tick these permissions: `asset.upload`, `asset.update`, `asset.delete`, `asset.read`, `asset.view`, `asset.download`, `album.read`, `album.create`, `album.update`, `album.delete`, `album.share`, `albumAsset.create`, `albumAsset.delete`, `albumUser.create`, `albumUser.update`, `albumUser.delete`, `sharedLink.create`, `sharedLink.read`, `sharedLink.update`, `sharedLink.delete`, `notification.read`, `map.search`, `user.read`.
+4. Tick these permissions: `asset.upload`, `asset.update`, `asset.delete`, `asset.read`, `asset.view`, `asset.download`, `album.read`, `album.create`, `album.update`, `album.delete`, `album.share`, `albumAsset.create`, `albumAsset.delete`, `albumUser.create`, `albumUser.update`, `albumUser.delete`, `sharedLink.create`, `sharedLink.read`, `sharedLink.update`, `sharedLink.delete`, `notification.read`, `map.search`, `user.read`, `person.read`, `person.update`, `person.merge`, `person.statistics`, `face.read`.
 5. Create the key and copy it at once. Immich shows it one time.
 
 In the bot send `/start`, then the key in one message. The bot deletes that message and stores the key encrypted with AES-256-GCM.
@@ -196,6 +211,8 @@ In the bot send `/start`, then the key in one message. The bot deletes that mess
 If the key lacks permissions, the bot saves it anyway and lists what is missing.
 
 `asset.view` and `asset.download` are new, inline search needs them. Add these two permissions to old keys in Immich or create a new key.
+
+`person.read`, `person.update`, `person.merge`, `person.statistics` and `face.read` are for `/face`. Old keys need them too.
 
 ## HTTPS for the tracker
 
@@ -309,6 +326,7 @@ Reissuing the tracker link in `/settings` asks for confirmation. The old link st
 | `/status` | last upload, recent album, last tracker point |
 | `/albums` | albums: create, edit, members, public links |
 | `/search` | search photos and videos in Immich |
+| `/face` | people: names, birthdays, hide, merge |
 | `/help` | how to send files |
 | `/forget` | delete the point history |
 | `/invite` | admin: one-time invite link for 24 hours |

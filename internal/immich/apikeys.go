@@ -32,6 +32,11 @@ var RequiredPermissions = []string{
 	"notification.read",
 	"map.search",
 	"user.read",
+	"person.read",
+	"person.update",
+	"person.merge",
+	"person.statistics",
+	"face.read",
 }
 
 func (c *Client) APIKeyPermissions(ctx context.Context) ([]string, error) {
