@@ -42,6 +42,7 @@ func gpxMenuKeyboard(l *i18n.Locale) *models.InlineKeyboardMarkup {
 		},
 		{{Text: l.T("gpx.btn_manual"), CallbackData: "gpx:manual"}},
 		{{Text: l.T("gpx.btn_cancel"), CallbackData: "gpx:cancel"}},
+		closeRow(l),
 	}}
 }
 

@@ -62,14 +62,13 @@ func (t *Bot) cancelSearch(tgID int64) {
 }
 
 func (t *Bot) handleSearchCallback(ctx context.Context, cq *models.CallbackQuery, user db.User, action string) {
-	l := t.loc(user)
 	switch action {
 	case "cancel":
 		t.cancelSearch(user.TgID)
-		t.editMessage(ctx, cq, l.T("search.cancelled"), nil)
+		t.deleteInputMessage(ctx, cq.Message.Message)
 	case "pcancel":
 		t.clearPending(ctx, user.TgID)
-		t.editMessage(ctx, cq, l.T("search.cancelled_cmd"), nil)
+		t.deleteInputMessage(ctx, cq.Message.Message)
 	}
 }
 
@@ -84,7 +83,7 @@ func (t *Bot) handleSearch(ctx context.Context, msg *models.Message, user db.Use
 
 	apiKey, err := t.userAPIKey(user)
 	if err != nil {
-		t.sendText(ctx, msg.Chat.ID, l.T("search.connect_immich"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("search.connect_immich"))
 		return
 	}
 
@@ -179,7 +178,7 @@ func (t *Bot) runSearch(ctx context.Context, user db.User, apiKey, query string,
 	defer t.finishSearch(user.TgID, token)
 
 	stopSpinner := t.startSearchSpinner(ctx, status,
-		l.T("search.spinner", esc(truncateRunes(query, 60))))
+		l.T("search.spinner", esc(truncateRunes(query, 60))), cancelKeyboard(l, "s:cancel"))
 	deferred := false
 	stopOnce := func() {
 		if deferred {
@@ -199,13 +198,13 @@ func (t *Bot) runSearch(ctx context.Context, user db.User, apiKey, query string,
 		stopOnce()
 		t.logger.Warn("smart search failed", "tg_id", user.TgID, "err", err)
 		t.editSearchStatus(ctx, status,
-			l.T("search.failed"))
+			l.T("search.failed"), closeKeyboard(l))
 		return
 	}
 	if len(assets) == 0 {
 		stopOnce()
 		t.editSearchStatus(ctx, status,
-			l.T("search.nothing", esc(truncateRunes(query, 80))))
+			l.T("search.nothing", esc(truncateRunes(query, 80))), closeKeyboard(l))
 		return
 	}
 
@@ -228,7 +227,7 @@ func (t *Bot) runSearch(ctx context.Context, user db.User, apiKey, query string,
 	stopSpinner()
 
 	summary := l.T("search.found", esc(truncateRunes(query, 60)), total, len(assets))
-	t.editSearchStatus(ctx, status, summary)
+	t.editSearchStatus(ctx, status, summary, closeKeyboard(l))
 
 	t.sendSearchMedia(ctx, chatID, threadID, assets, thumbs)
 }
@@ -237,7 +236,7 @@ func (t *Bot) searchStopped(ctx context.Context) bool {
 	return ctx.Err() != nil
 }
 
-func (t *Bot) editSearchStatus(ctx context.Context, status *models.Message, text string) {
+func (t *Bot) editSearchStatus(ctx context.Context, status *models.Message, text string, markup models.ReplyMarkup) {
 	if status == nil {
 		return
 	}
@@ -246,6 +245,7 @@ func (t *Bot) editSearchStatus(ctx context.Context, status *models.Message, text
 		MessageID:          status.ID,
 		Text:               text,
 		ParseMode:          models.ParseModeHTML,
+		ReplyMarkup:        markup,
 		LinkPreviewOptions: noLinkPreview(),
 	})
 	if err != nil && !strings.Contains(strings.ToLower(err.Error()), "not modified") {
@@ -253,7 +253,7 @@ func (t *Bot) editSearchStatus(ctx context.Context, status *models.Message, text
 	}
 }
 
-func (t *Bot) startSearchSpinner(ctx context.Context, status *models.Message, text string) func() {
+func (t *Bot) startSearchSpinner(ctx context.Context, status *models.Message, text string, markup models.ReplyMarkup) func() {
 	if status == nil {
 		return func() {}
 	}
@@ -277,7 +277,8 @@ func (t *Bot) startSearchSpinner(ctx context.Context, status *models.Message, te
 			case <-time.After(2500 * time.Millisecond):
 			}
 			i++
-			t.editSearchStatus(ctx, status, frames[i%len(frames)]+" "+text)
+			// tg drops the inline keyboard on any text edit without reply_markup
+			t.editSearchStatus(ctx, status, frames[i%len(frames)]+" "+text, markup)
 			_, _ = t.api.SendChatAction(ctx, &bot.SendChatActionParams{
 				ChatID: status.Chat.ID,
 				Action: models.ChatActionTyping,

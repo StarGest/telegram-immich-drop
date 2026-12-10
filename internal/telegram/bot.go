@@ -318,6 +318,46 @@ func (t *Bot) sendText(ctx context.Context, chatID any, text string) *models.Mes
 	return msg
 }
 
+const ephemeralTTL = 20 * time.Second
+
+func (t *Bot) sendEphemeral(ctx context.Context, chatID any, text string) {
+	// tg has no toasts for command replies, a short lived hint is the closest thing
+	m := t.sendText(ctx, chatID, text)
+	if m == nil {
+		return
+	}
+	// not in t.work, otherwise every hint delays shutdown by its full ttl
+	go func() {
+		select {
+		case <-t.workCtx.Done():
+			return
+		case <-time.After(ephemeralTTL):
+		}
+		t.deleteInputMessage(t.workCtx, m)
+	}()
+}
+
+func (t *Bot) closeCard(ctx context.Context, msg *models.Message) {
+	if msg == nil {
+		return
+	}
+	_, err := t.api.DeleteMessage(ctx, &bot.DeleteMessageParams{
+		ChatID:    msg.Chat.ID,
+		MessageID: msg.ID,
+	})
+	if err == nil {
+		return
+	}
+	// old messages survive delete, at least drop the buttons
+	if _, err := t.api.EditMessageReplyMarkup(ctx, &bot.EditMessageReplyMarkupParams{
+		ChatID:      msg.Chat.ID,
+		MessageID:   msg.ID,
+		ReplyMarkup: &models.InlineKeyboardMarkup{},
+	}); err != nil {
+		t.logger.Debug("close card failed", "err", err)
+	}
+}
+
 func (t *Bot) sendCard(ctx context.Context, msg *models.Message, text string) *models.Message {
 	params := &bot.SendMessageParams{
 		ChatID:             msg.Chat.ID,

@@ -316,6 +316,18 @@ Reissuing the tracker link in `/settings` asks for confirmation. The old link st
 | `/allow <id>`, `/deny <id>` | admin: grant or revoke access |
 | `/gpx` | only with `DEBUG=true`: tracker points for a period as a GPX file |
 
+Every screen a command opens has a `✖ Close` button: `/settings`, `/albums`, `/status`, `/help`, `/users`, `/invite`, `/gpx` and the final message of `/search`. The button deletes the message. Nested screens that ask for input or offer a picker, like the album name prompt or the language picker, have no close button.
+
+The bot deletes the message with the command right after it runs. Only the card stays in the chat.
+
+`/forget` asks for confirmation. The delete button shows the number of removed points in a popup and deletes the confirmation message. Cancel deletes the same message and leaves nothing in the chat.
+
+During `/search` the Cancel button stops the search and deletes the status message. The result message and the nothing found message have the `✖ Close` button.
+
+A new command drops an unfinished input. When the bot waited for an album name, an Immich key, a search query or a GPX range, the prompt message is deleted. The upload card keeps its prompts for date, place and description.
+
+Short replies to errors (unknown command, admin only, wrong command format, Immich not connected) disappear after 20 seconds.
+
 A new user without an invite gets a refusal with their Telegram ID to pass to the admin. An invite works once, through `https://t.me/<bot>?start=inv_...`.
 
 ## Data and backup
@@ -335,6 +347,8 @@ Back up `./data` and `.env`. Without `ENCRYPTION_KEY` the stored Immich keys can
 - `permission not allowed` from Immich: the API key lacks a permission from the list above.
 - Inline results are empty or tiles do not load: check `PUBLIC_URL` or `MEDIA_PUBLIC_URL` from outside, they must be HTTPS and reachable by Telegram.
 - The bot exits at start with a `MEDIA_LINK_TTL` error: raise it to `INLINE_CACHE_TIME` + 120 or more.
+- A reply vanishes after a few seconds: it is a service reply to an error, they are deleted after 20 seconds. Screens and cards stay.
+- The bot stopped waiting for an album name, Immich key or search query: a new command dropped the input. Run the step again.
 
 ## Limits
 

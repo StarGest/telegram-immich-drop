@@ -45,7 +45,7 @@ func (t *Bot) handleAlbumsCommand(ctx context.Context, msg *models.Message, user
 	l := t.loc(user)
 	apiKey, err := t.userAPIKey(user)
 	if err != nil {
-		t.sendText(ctx, msg.Chat.ID, l.T("am.connect_immich"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("am.connect_immich"))
 		return
 	}
 	s := &amSession{user: user, l: l, c: t.immich.WithKey(apiKey)}
@@ -238,6 +238,7 @@ func (t *Bot) amList(ctx context.Context, s *amSession, page int, prefix string)
 		rows = append(rows, nav)
 	}
 	rows = append(rows, btn(l.T("am.btn_settings"), "set:back"))
+	rows = append(rows, closeRow(l))
 
 	text := l.T("am.list")
 	if len(albums) == 0 {

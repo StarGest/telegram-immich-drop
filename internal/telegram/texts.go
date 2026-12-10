@@ -101,7 +101,7 @@ func geoWindowOf(user db.User, def time.Duration) int {
 
 func (t *Bot) settingsKeyboard(user db.User) *models.InlineKeyboardMarkup {
 	l := t.loc(user)
-	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+	k := &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
 		{{Text: l.T("texts.btn_change_key"), CallbackData: "set:key"}},
 		{
 			{Text: l.T("texts.btn_guide_traccar"), CallbackData: "set:guide_traccar"},
@@ -117,12 +117,29 @@ func (t *Bot) settingsKeyboard(user db.User) *models.InlineKeyboardMarkup {
 		{{Text: l.T("texts.btn_map", maps.Label(l, user.MapProvider)), CallbackData: "set:map"}},
 		{{Text: l.T("texts.btn_lang", l.Name), CallbackData: "set:lang"}},
 	}}
+	return withClose(l, k)
 }
 
 func backKeyboard(l *i18n.Locale) *models.InlineKeyboardMarkup {
 	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
 		{{Text: l.T("cb.btn_back"), CallbackData: "set:back"}},
 	}}
+}
+
+func closeRow(l *i18n.Locale) []models.InlineKeyboardButton {
+	return []models.InlineKeyboardButton{{Text: l.T("common.btn_close"), CallbackData: "x"}}
+}
+
+func withClose(l *i18n.Locale, k *models.InlineKeyboardMarkup) *models.InlineKeyboardMarkup {
+	if k == nil {
+		k = &models.InlineKeyboardMarkup{}
+	}
+	k.InlineKeyboard = append(k.InlineKeyboard, closeRow(l))
+	return k
+}
+
+func closeKeyboard(l *i18n.Locale) *models.InlineKeyboardMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{closeRow(l)}}
 }
 
 func cancelKeyboard(l *i18n.Locale, action string) *models.InlineKeyboardMarkup {

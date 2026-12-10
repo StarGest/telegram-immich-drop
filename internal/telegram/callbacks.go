@@ -44,8 +44,10 @@ func (t *Bot) handleCallback(ctx context.Context, cq *models.CallbackQuery) {
 	switch prefix {
 	case "set":
 		t.handleSettingsCallback(ctx, cq, user, rest)
+	case "x":
+		t.closeCard(ctx, cq.Message.Message)
 	case "forget":
-		t.handleForgetCallback(ctx, cq, user, rest)
+		answer = t.handleForgetCallback(ctx, cq, user, rest)
 	case "b":
 		t.handleBatchCallback(ctx, cq, user, rest, &answer)
 	case "al":
@@ -351,20 +353,19 @@ func (t *Bot) setMapProvider(ctx context.Context, cq *models.CallbackQuery, user
 	t.editMessage(ctx, cq, t.settingsText(user), t.settingsKeyboard(user))
 }
 
-func (t *Bot) handleForgetCallback(ctx context.Context, cq *models.CallbackQuery, user db.User, action string) {
+func (t *Bot) handleForgetCallback(ctx context.Context, cq *models.CallbackQuery, user db.User, action string) string {
 	l := t.loc(user)
+	t.deleteInputMessage(ctx, cq.Message.Message)
 	if action != "yes" {
-		t.editMessage(ctx, cq, l.T("cb.cancelled"), nil)
-		return
+		return ""
 	}
 
 	deleted, err := t.db.DeleteUserLocations(ctx, user.TgID)
 	if err != nil {
 		t.logger.Error("delete locations failed", "tg_id", user.TgID, "err", err)
-		t.editMessage(ctx, cq, l.T("cb.forget_failed"), nil)
-		return
+		return l.T("cb.forget_failed")
 	}
-	t.editMessage(ctx, cq, l.T("cb.forget_done", deleted), nil)
+	return l.T("cb.forget_done", deleted)
 }
 
 func (t *Bot) chatIDOf(cq *models.CallbackQuery) any {

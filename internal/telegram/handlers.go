@@ -32,16 +32,24 @@ func (t *Bot) handleText(ctx context.Context, msg *models.Message) {
 	}
 	l := t.loc(*user)
 
+	isCommand := strings.HasPrefix(text, "/")
+	if isCommand {
+		t.deleteInputMessage(ctx, msg)
+	}
+
 	pending, hasPending, err := t.db.PendingInput(ctx, user.TgID, time.Now())
 	if err != nil {
 		t.logger.Error("get pending input failed", "tg_id", user.TgID, "err", err)
 	}
-	if hasPending && !strings.HasPrefix(text, "/") {
+	if hasPending && isCommand {
+		t.dropPending(ctx, msg.Chat.ID, pending)
+	}
+	if hasPending && !isCommand {
 		t.handlePendingInput(ctx, msg, *user, pending)
 		return
 	}
 
-	if !strings.HasPrefix(text, "/") {
+	if !isCommand {
 		t.sendText(ctx, msg.Chat.ID, l.T("handlers.send_media"))
 		return
 	}
@@ -50,7 +58,7 @@ func (t *Bot) handleText(ctx context.Context, msg *models.Message) {
 	case "/settings":
 		t.sendSettings(ctx, msg.Chat.ID, *user)
 	case "/help":
-		t.sendText(ctx, msg.Chat.ID, helpTextFor(l, t.cfg.IsAdmin(msg.From.ID), t.cfg.Debug))
+		t.sendMarkup(ctx, msg.Chat.ID, helpTextFor(l, t.cfg.IsAdmin(msg.From.ID), t.cfg.Debug), closeKeyboard(l))
 	case "/status":
 		t.handleStatus(ctx, msg, *user)
 	case "/albums":
@@ -69,16 +77,17 @@ func (t *Bot) handleText(ctx context.Context, msg *models.Message) {
 		t.handleInvite(ctx, l, msg)
 	case "/gpx":
 		if !t.cfg.Debug {
-			t.sendText(ctx, msg.Chat.ID, l.T("handlers.unknown_command"))
+			t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.unknown_command"))
 			return
 		}
 		t.handleGPXCommand(ctx, msg, *user)
 	default:
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.unknown_command"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.unknown_command"))
 	}
 }
 
 func (t *Bot) handleStart(ctx context.Context, msg *models.Message, payload string) {
+	t.deleteInputMessage(ctx, msg)
 	from := msg.From
 	user, err := t.db.EnsureUser(ctx, from.ID, from.Username)
 	if err != nil {
@@ -87,6 +96,10 @@ func (t *Bot) handleStart(ctx context.Context, msg *models.Message, payload stri
 		return
 	}
 	l := t.loc(user)
+
+	if pending, ok, err := t.db.PendingInput(ctx, from.ID, time.Now()); err == nil && ok {
+		t.dropPending(ctx, msg.Chat.ID, pending)
+	}
 
 	if strings.HasPrefix(payload, "inv_") {
 		token := strings.TrimPrefix(payload, "inv_")
@@ -126,6 +139,21 @@ func (t *Bot) handleStart(ctx context.Context, msg *models.Message, payload stri
 	}
 
 	t.sendSettings(ctx, msg.Chat.ID, user)
+}
+
+func (t *Bot) dropPending(ctx context.Context, chatID int64, pending db.PendingInput) {
+	// upload card keeps its own prompt, a command must not cancel it
+	if pending.BatchID != nil {
+		return
+	}
+	t.clearPending(ctx, pending.TgID)
+	if pending.PromptMessageID == nil {
+		return
+	}
+	t.deleteInputMessage(ctx, &models.Message{
+		ID:   int(*pending.PromptMessageID),
+		Chat: models.Chat{ID: chatID},
+	})
 }
 
 func (t *Bot) handlePendingInput(ctx context.Context, msg *models.Message, user db.User, pending db.PendingInput) {
@@ -246,7 +274,7 @@ func (t *Bot) handleStatus(ctx context.Context, msg *models.Message, user db.Use
 	last, ok, err := t.db.LastLocation(ctx, user.TgID)
 	if err != nil {
 		t.logger.Error("last location failed", "tg_id", user.TgID, "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.status_failed"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.status_failed"))
 		return
 	}
 	var lastPtr *db.Location
@@ -259,7 +287,7 @@ func (t *Bot) handleStatus(ctx context.Context, msg *models.Message, user db.Use
 		lastBatchPtr = &batch
 	}
 
-	t.sendText(ctx, msg.Chat.ID, statusText(l, user, lastPtr, lastBatchPtr, time.Now()))
+	t.sendMarkup(ctx, msg.Chat.ID, statusText(l, user, lastPtr, lastBatchPtr, time.Now()), closeKeyboard(l))
 }
 
 func (t *Bot) handleForgetAsk(ctx context.Context, msg *models.Message, user db.User) {
@@ -275,29 +303,29 @@ func (t *Bot) handleForgetAsk(ctx context.Context, msg *models.Message, user db.
 
 func (t *Bot) handleSetAccess(ctx context.Context, l *i18n.Locale, msg *models.Message, payload string, allow bool) {
 	if !t.cfg.IsAdmin(msg.From.ID) {
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.admin_only"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.admin_only"))
 		return
 	}
 
 	raw := strings.Fields(payload)
 	if len(raw) == 0 {
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.access_format"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.access_format"))
 		return
 	}
 	target, err := strconv.ParseInt(raw[0], 10, 64)
 	if err != nil {
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.id_not_number"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.id_not_number"))
 		return
 	}
 
 	if _, err := t.db.EnsureUser(ctx, target, ""); err != nil {
 		t.logger.Error("ensure target user failed", "tg_id", target, "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.user_not_found"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.user_not_found"))
 		return
 	}
 	if err := t.db.SetAllowed(ctx, target, allow); err != nil {
 		t.logger.Error("set allowed failed", "tg_id", target, "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.access_change_failed"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.access_change_failed"))
 		return
 	}
 
@@ -310,14 +338,14 @@ func (t *Bot) handleSetAccess(ctx context.Context, l *i18n.Locale, msg *models.M
 
 func (t *Bot) handleUsers(ctx context.Context, l *i18n.Locale, msg *models.Message) {
 	if !t.cfg.IsAdmin(msg.From.ID) {
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.admin_only"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.admin_only"))
 		return
 	}
 
 	users, err := t.db.ListUsers(ctx)
 	if err != nil {
 		t.logger.Error("list users failed", "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.users_list_failed"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.users_list_failed"))
 		return
 	}
 
@@ -341,31 +369,31 @@ func (t *Bot) handleUsers(ctx context.Context, l *i18n.Locale, msg *models.Messa
 	if len(users) == 0 {
 		b.WriteString(l.T("handlers.users_empty"))
 	}
-	t.sendText(ctx, msg.Chat.ID, b.String())
+	t.sendMarkup(ctx, msg.Chat.ID, b.String(), closeKeyboard(l))
 }
 
 func (t *Bot) handleInvite(ctx context.Context, l *i18n.Locale, msg *models.Message) {
 	if !t.cfg.IsAdmin(msg.From.ID) {
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.admin_only"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.admin_only"))
 		return
 	}
 
 	token, err := idgen.Hex(16)
 	if err != nil {
 		t.logger.Error("generate invite failed", "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.invite_create_failed"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.invite_create_failed"))
 		return
 	}
 
 	expiresAt := time.Now().Add(24 * time.Hour).Unix()
 	if err := t.db.CreateInvite(ctx, token, msg.From.ID, expiresAt); err != nil {
 		t.logger.Error("create invite failed", "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.invite_create_failed"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.invite_create_failed"))
 		return
 	}
 
 	link := fmt.Sprintf("https://t.me/%s?start=inv_%s", t.username, token)
-	t.sendText(ctx, msg.Chat.ID, l.T("handlers.invite_link", esc(link)))
+	t.sendMarkup(ctx, msg.Chat.ID, l.T("handlers.invite_link", esc(link)), closeKeyboard(l))
 }
 
 func (t *Bot) handleLocation(ctx context.Context, msg *models.Message, edited bool) {
