@@ -7,4 +7,6 @@ immich-openapi-specs.json
 CLAUDE.md
 .git
 .github
+.claude
 doc
+.api
