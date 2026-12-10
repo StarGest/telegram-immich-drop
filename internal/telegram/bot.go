@@ -19,6 +19,7 @@ import (
 	"github.com/StarGest/telegram-immich-drop/internal/geocoder"
 	"github.com/StarGest/telegram-immich-drop/internal/i18n"
 	"github.com/StarGest/telegram-immich-drop/internal/immich"
+	"github.com/StarGest/telegram-immich-drop/internal/medialink"
 )
 
 type Bot struct {
@@ -51,6 +52,10 @@ type Bot struct {
 	liveMu   sync.Mutex
 	liveSeen map[string]liveEntry
 
+	signer      *medialink.Signer
+	inlineSlots slotSet
+	inlineCache inlineCache
+
 	searchMu     sync.Mutex
 	searchCancel map[int64]context.CancelFunc
 	searchToken  map[int64]uint64
@@ -81,6 +86,8 @@ func New(ctx context.Context, cfg *config.Config, database *db.DB, cipher *crypt
 		searchCancel:   make(map[int64]context.CancelFunc),
 		searchToken:    make(map[int64]uint64),
 		liveSeen:       make(map[string]liveEntry),
+		signer:         medialink.NewSigner(cfg.MediaSigningSecret, cfg.MediaSigningSecretOld, medialink.DefaultBucket),
+		inlineSlots:    newSlotSet(),
 		uploadSem:      make(chan struct{}, max(1, cfg.MaxConcurrentUploads)),
 	}
 
@@ -223,6 +230,10 @@ func (t *Bot) setCommands(ctx context.Context) error {
 }
 
 func (t *Bot) handleUpdate(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if iq := update.InlineQuery; iq != nil {
+		t.handleInlineQuery(ctx, iq)
+		return
+	}
 	if cq := update.CallbackQuery; cq != nil {
 		if privateCallback(cq) {
 			t.handleCallback(ctx, cq)

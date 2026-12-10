@@ -69,6 +69,7 @@ Self-hosted Telegram-бот для Immich. Отправьте ему фото и
 - Несколько пользователей, у каждого свой Immich API-ключ и своя ссылка для трекера. Файл попадает в библиотеку того, кто его прислал.
 - Доступ по одноразовому инвайту или по списку админов. Ключи Immich хранятся в зашифрованном виде.
 - `/search` делает умный поиск в Immich и присылает превью.
+- Inline-поиск: напишите `@bot запрос` в любом чате и выберите фото или видео из своей библиотеки, см. [Inline-поиск](#inline-поиск).
 - Удаление кладёт файлы в корзину Immich, восстановление возвращает их.
 - Языки интерфейса лежат в JSON-файлах, в комплекте английский и русский. Каждый пользователь выбирает свой язык в `/settings`.
 
@@ -98,7 +99,7 @@ cp .env.example .env
 | `BOT_TOKEN` | токен от BotFather |
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | с my.telegram.org |
 | `IMMICH_URL` | адрес Immich внутри сети docker, например `http://immich-server:2283` |
-| `TRACKER_BASE_URL` | публичный HTTPS-адрес для трекеров, например `https://track.example.com` |
+| `PUBLIC_URL` | публичный HTTPS-адрес HTTP-сервера бота, например `https://track.example.com`. Старое имя `TRACKER_BASE_URL` тоже работает |
 | `ADMIN_IDS` | ваш Telegram ID, несколько админов через запятую |
 | `ENCRYPTION_KEY` | 32 байта в base64, шифрует сохранённые ключи Immich |
 
@@ -122,7 +123,21 @@ cp .env.example .env
 | `BOT_LANG` | язык по умолчанию для тех, кто не выбрал свой в `/settings`, по умолчанию `en` |
 | `LOCALES_DIR` | каталог с файлами переводов, по умолчанию `./locales` |
 | `DEBUG` | `true` включает `/gpx`, по умолчанию `false` |
-| `TRACKER_PORT` | порт трекеров на хосте, по умолчанию 8080 |
+| `LISTEN_ADDR` | адрес, на котором HTTP-сервер слушает внутри контейнера, по умолчанию `:8080`. Старое имя `TRACKER_LISTEN_ADDR` тоже работает |
+| `HTTP_PORT` | порт HTTP-сервера на хосте, по умолчанию 8080. Старое имя `TRACKER_PORT` тоже работает |
+| `MEDIA_PUBLIC_URL` | публичный HTTPS-адрес для ссылок `/m/` (плитки и видео), по умолчанию `PUBLIC_URL`. Должен начинаться с `https://` |
+| `ORIGINAL_PUBLIC_URL` | публичный HTTPS-адрес для ссылок `/o/` (оригиналы), по умолчанию `MEDIA_PUBLIC_URL`. Должен начинаться с `https://` |
+| `MEDIA_SIGNING_SECRET` | base64, не меньше 32 байт, подписывает ссылки на медиа. По умолчанию выводится из `ENCRYPTION_KEY` |
+| `MEDIA_SIGNING_SECRET_OLD` | прежний секрет, задаётся на время ротации. Ссылки, подписанные им, остаются рабочими |
+| `MEDIA_LINK_TTL` | срок жизни ссылок на плитки и видео в секундах, по умолчанию 600 |
+| `ORIGINAL_LINK_TTL` | срок жизни ссылки кнопки "Оригинал" в секундах, по умолчанию 2592000 (30 дней), `0` без срока |
+| `INLINE_PAGE_SIZE` | результатов на страницу inline, от 1 до 50, по умолчанию 20 |
+| `INLINE_MAX_RESULTS` | результатов на запрос всего, не меньше `INLINE_PAGE_SIZE`, по умолчанию 100 |
+| `INLINE_CACHE_TIME` | сколько секунд Telegram может хранить inline-ответ, по умолчанию 60. При `DEBUG=true` всегда 0 |
+| `INLINE_MIN_QUERY_LEN` | на более короткие запросы бот отвечает пустым списком, по умолчанию 2 |
+| `INLINE_QUERY_TIMEOUT` | сколько секунд ждать поиск в Immich, по умолчанию 7 |
+| `INLINE_VIDEO_MAX_MB` | самое большое видео, которое уходит как видео, по умолчанию 20 |
+| `TRUST_CF_HEADER` | `true` берёт адрес клиента для лимитов медиа из `cf-connecting-ip`, по умолчанию `false`. Включайте только если хост за Cloudflare |
 | `BOT_VERSION` | тег образа из ghcr.io, по умолчанию `latest` |
 | `BOT_UID`, `BOT_GID` | пользователь контейнера бота, по умолчанию 101 (как у `telegram-bot-api`) |
 
@@ -131,6 +146,8 @@ cp .env.example .env
 ```bash
 openssl rand -base64 32
 ```
+
+Той же командой делается `MEDIA_SIGNING_SECRET`. Бот не стартует, если `MEDIA_LINK_TTL` меньше `INLINE_CACHE_TIME` + 120.
 
 Compose подключает бота к внешней сети `immich_default`. Если сеть вашего проекта Immich называется иначе, поправьте имя в `docker-compose.yml`.
 
@@ -171,20 +188,82 @@ docker compose logs -f telegram-immich-drop
 1. Войдите в Immich под своим пользователем. Ключ привязан к аккаунту.
 2. Аватар в правом верхнем углу, Account Settings.
 3. API Keys, New API Key, любое название.
-4. Отметьте права: `asset.upload`, `asset.update`, `asset.delete`, `asset.read`, `album.read`, `album.create`, `album.update`, `album.delete`, `album.share`, `albumAsset.create`, `albumAsset.delete`, `albumUser.create`, `albumUser.update`, `albumUser.delete`, `sharedLink.create`, `sharedLink.read`, `sharedLink.update`, `sharedLink.delete`, `notification.read`, `map.search`, `user.read`.
+4. Отметьте права: `asset.upload`, `asset.update`, `asset.delete`, `asset.read`, `asset.view`, `asset.download`, `album.read`, `album.create`, `album.update`, `album.delete`, `album.share`, `albumAsset.create`, `albumAsset.delete`, `albumUser.create`, `albumUser.update`, `albumUser.delete`, `sharedLink.create`, `sharedLink.read`, `sharedLink.update`, `sharedLink.delete`, `notification.read`, `map.search`, `user.read`.
 5. Создайте ключ и сразу скопируйте. Второй раз Immich его не покажет.
 
 В боте отправьте `/start`, затем ключ одним сообщением. Бот удалит это сообщение и сохранит ключ зашифрованным (AES-256-GCM).
 
 Если ключу не хватает прав, бот всё равно сохранит его и покажет список недостающих.
 
+Права `asset.view` и `asset.download` новые, они нужны inline-поиску. Старым ключам добавьте эти два права в Immich или создайте ключ заново.
+
 ## HTTPS для трекера
 
-Порт `TRACKER_PORT` (по умолчанию 8080) должен быть доступен по HTTPS. Traccar Client и OwnTracks не любят обычный http.
+Порт `HTTP_PORT` (по умолчанию 8080) должен быть доступен по HTTPS. Traccar Client и OwnTracks не любят обычный http.
 
 Поставьте перед ботом reverse proxy, например `https://track.example.com` на `http://127.0.0.1:8080`. Порт 8080 напрямую в интернет не публикуйте.
 
-Адрес эндпоинта: `https://track.example.com/<tracker_token>`. Персональная ссылка показана в `/settings`.
+Адрес эндпоинта: `https://track.example.com/<tracker_token>`. Персональная ссылка показана в `/settings`. Ссылки на медиа для inline-поиска (`/m/...` и `/o/...`) отдаёт тот же порт.
+
+## Inline-поиск
+
+Включите его один раз у [@BotFather](https://t.me/BotFather): `/setinline`, выберите бота, задайте текст подсказки, например `поиск по вашим фото`.
+
+Напишите `@bot запрос` в любом чате. Поиск тот же умный, что и в `/search`, поэтому опишите, что на фото. Пустой запрос или короче `INLINE_MIN_QUERY_LEN` ничего не показывает. Результаты подгружаются страницами при прокрутке.
+
+Ищется только по вашей библиотеке Immich. Пользователь без доступа или без ключа получает пустой ответ.
+
+- Фото уходит как фото с кнопкой "Оригинал" под ним.
+- Видео до `INLINE_VIDEO_MAX_MB` в mp4 или mov уходит как видео с той же кнопкой.
+- Остальные видео уходят как фото-плитка с подписью.
+
+Telegram забирает файлы по ссылке и ограничивает их размер: 5 МБ для фото, 20 МБ для видео. Бот пережимает превью в JPEG, WebP тоже. Оставьте в настройках Immich JPEG для превью, тогда боту меньше конвертировать.
+
+## Ссылки на медиа
+
+В ссылке лежит токен, подписанный HMAC. API-ключа Immich в URL нет. Бот открывает файл ключом того пользователя, для кого выдана ссылка, и только пока у него есть доступ в боте.
+
+- Ссылки на плитки и видео (`/m/`) живут `MEDIA_LINK_TTL` секунд.
+- Кнопка "Оригинал" (`/o/`) живёт `ORIGINAL_LINK_TTL` секунд и работает, пока у владельца есть доступ в боте.
+- Ссылку можно переслать, она откроется у получателя. Так сделано намеренно.
+- Смена `MEDIA_SIGNING_SECRET` гасит все выданные ссылки. Без него секрет берётся из `ENCRYPTION_KEY`, и смена этого ключа делает то же самое.
+
+Чтобы сменить `MEDIA_SIGNING_SECRET`, положите старое значение в `MEDIA_SIGNING_SECRET_OLD`, задайте новое, перезапустите бота и очистите старое через `ORIGINAL_LINK_TTL`.
+
+## Если Telegram не достаёт до основного домена
+
+Дайте ссылкам на медиа отдельный домен за Cloudflare. Туда идёт только `/m/`. Для оригиналов можно взять второй домен, чтобы большие файлы не шли через Cloudflare:
+
+```
+MEDIA_PUBLIC_URL=https://tgm.example.com
+ORIGINAL_PUBLIC_URL=https://orig.example.com
+```
+
+Nginx Proxy Manager, по одному proxy host на домен:
+
+1. Forward на IP хоста и `HTTP_PORT`. NPM может быть в другой docker-сети, тогда имя контейнера не резолвится.
+2. Вкладка SSL: сертификат, Force SSL, HTTP/2 включены.
+3. Вкладка Advanced:
+
+```nginx
+if ($uri !~ ^/(m/|\.well-known/)) { return 404; }
+proxy_buffering off;
+proxy_request_buffering off;
+proxy_read_timeout 3600s;
+proxy_send_timeout 3600s;
+client_max_body_size 1k;
+access_log off;
+```
+
+На хосте для оригиналов вместо `m/` пишите `o/`. Часть `.well-known` нужна, чтобы работал HTTP-челлендж Let's Encrypt. `access_log off` нужен, потому что в URL лежит токен.
+
+Cloudflare (тариф Free):
+
+1. DNS: запись проксируется (оранжевое облако). Режим SSL/TLS: Full (strict).
+2. Caching, Cache Rules: правило для хоста с Bypass cache.
+3. Выключите Rocket Loader, Mirage, Email Obfuscation и Browser Integrity Check для хоста.
+4. Если Security Events блокируют user agent "TelegramBot (like TwitterBot)", выключите Bot Fight Mode на зоне. Правила skip для него на Free нет.
+5. `TRUST_CF_HEADER=true` включайте только для хоста за Cloudflare. Хост, доступный напрямую, должен оставаться с `false`, иначе любой подделает заголовок.
 
 ## Трекеры
 
@@ -254,6 +333,8 @@ OwnTracks (Android, iOS):
 - Дата уехала на несколько часов: у фото нет offset в EXIF, а точка трекера не нашлась. Поправьте кнопкой даты на карточке.
 - Фото без EXIF: Telegram сжимает фото. Отправляйте файлом.
 - `permission not allowed` от Immich: ключу не хватает права из списка выше.
+- Inline-результаты пустые или плитки не грузятся: проверьте `PUBLIC_URL` или `MEDIA_PUBLIC_URL` снаружи, они должны быть HTTPS и доступны Telegram.
+- Бот завершается при старте с ошибкой про `MEDIA_LINK_TTL`: поднимите его до `INLINE_CACHE_TIME` + 120 или больше.
 
 ## Ограничения
 

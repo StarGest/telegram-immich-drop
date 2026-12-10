@@ -8,6 +8,7 @@ require (
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/ringsaturn/tzf v1.2.5
 	github.com/ulikunitz/xz v0.5.15
+	golang.org/x/image v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -30,8 +31,8 @@ require (
 	github.com/tidwall/geoindex v1.7.0 // indirect
 	github.com/tidwall/rtree v1.10.0 // indirect
 	go4.org v0.0.0-20260112195520-a5071408f32f // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.40.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect

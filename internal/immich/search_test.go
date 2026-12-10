@@ -131,3 +131,36 @@ func TestSearchAssetCreatedAt(t *testing.T) {
 		t.Error("empty asset must have no time")
 	}
 }
+
+func TestSmartSearchPageExif(t *testing.T) {
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &gotBody)
+		_, _ = w.Write([]byte(`{"assets":{"nextPage":"2","items":[
+			{"id":"v1","type":"VIDEO","originalMimeType":"video/mp4","width":1920,"height":1080,"duration":83000,
+			 "exifInfo":{"fileSizeInByte":8123456}},
+			{"id":"p1","type":"IMAGE","width":null,"exifInfo":null}
+		]}}`))
+	}))
+	defer srv.Close()
+
+	res, err := New(srv.URL, testLogger()).WithKey("k").
+		SmartSearchPage(context.Background(), SmartSearchParams{Query: "x", Size: 2, Page: 1, WithExif: true})
+	if err != nil {
+		t.Fatalf("SmartSearchPage: %v", err)
+	}
+	if gotBody["withExif"] != true || gotBody["page"] != float64(1) {
+		t.Errorf("body = %v", gotBody)
+	}
+	if !res.HasNext || len(res.Items) != 2 {
+		t.Fatalf("res = %+v", res)
+	}
+	v := res.Items[0]
+	if v.FileSize != 8123456 || v.DurationMs != 83000 || v.Width != 1920 || v.MimeType != "video/mp4" {
+		t.Errorf("video = %+v", v)
+	}
+	if p := res.Items[1]; p.FileSize != 0 || p.Width != 0 {
+		t.Errorf("photo = %+v", p)
+	}
+}

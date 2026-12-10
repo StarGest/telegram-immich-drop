@@ -238,7 +238,7 @@ func (t *Bot) sendSettings(ctx context.Context, chatID any, user db.User) *model
 }
 
 func (t *Bot) trackerURL(token string) string {
-	return strings.TrimRight(t.cfg.TrackerBaseURL, "/") + "/" + token
+	return strings.TrimRight(t.cfg.PublicURL, "/") + "/" + token
 }
 
 func (t *Bot) handleStatus(ctx context.Context, msg *models.Message, user db.User) {

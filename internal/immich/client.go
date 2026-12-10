@@ -22,6 +22,7 @@ type Client struct {
 	logger  *slog.Logger
 	json    *http.Client
 	upload  *http.Client
+	stream  *http.Client
 }
 
 func New(baseURL string, logger *slog.Logger) *Client {
@@ -33,7 +34,12 @@ func New(baseURL string, logger *slog.Logger) *Client {
 		ExpectContinueTimeout: time.Second,
 	}
 
+	// no total timeout, big videos stream for minutes; ctx cancels them
+	streamTransport := transport.Clone()
+	streamTransport.ResponseHeaderTimeout = 20 * time.Second
+
 	return &Client{
+		stream:  &http.Client{Transport: streamTransport},
 		baseURL: strings.TrimRight(baseURL, "/"),
 		logger:  logger,
 		json:    &http.Client{Timeout: 2 * time.Minute, Transport: transport},

@@ -13,6 +13,8 @@ var RequiredPermissions = []string{
 	"asset.update",
 	"asset.delete",
 	"asset.read",
+	"asset.view",
+	"asset.download",
 	"album.read",
 	"album.create",
 	"album.update",

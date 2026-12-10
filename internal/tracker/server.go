@@ -3,16 +3,14 @@ package tracker
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/StarGest/telegram-immich-drop/internal/db"
 	"github.com/StarGest/telegram-immich-drop/internal/geo"
+	"github.com/StarGest/telegram-immich-drop/internal/ratelimit"
 )
 
 type Store interface {
@@ -25,59 +23,25 @@ type Server struct {
 	resolver    *geo.Resolver
 	maxAccuracy float64
 	logger      *slog.Logger
-	limiter     *rateLimiter
-	httpSrv     *http.Server
+	limiter     *ratelimit.Limiter
 }
 
-func New(addr string, store Store, resolver *geo.Resolver, maxAccuracy float64, logger *slog.Logger) *Server {
-	s := &Server{
+func New(store Store, resolver *geo.Resolver, maxAccuracy float64, logger *slog.Logger) *Server {
+	return &Server{
 		store:       store,
 		resolver:    resolver,
 		maxAccuracy: maxAccuracy,
 		logger:      logger,
-		limiter:     newRateLimiter(60, time.Minute),
+		limiter:     ratelimit.New(60, time.Minute),
 	}
+}
 
-	mux := http.NewServeMux()
+func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 
 	for _, path := range []string{"/{token}", "/traccar/{token}", "/owntracks/{token}"} {
 		mux.HandleFunc("GET "+path, s.handleTracker)
 		mux.HandleFunc("POST "+path, s.handleTracker)
-	}
-
-	s.httpSrv = &http.Server{
-		Addr:              addr,
-		Handler:           mux,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-	return s
-}
-
-func (s *Server) Run(ctx context.Context) error {
-	s.logger.Info("tracker listening", "addr", s.httpSrv.Addr)
-
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- s.httpSrv.ListenAndServe()
-	}()
-
-	select {
-	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := s.httpSrv.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("tracker: shutdown: %w", err)
-		}
-		return nil
-	case err := <-errCh:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
-		return fmt.Errorf("tracker: listen: %w", err)
 	}
 }
 
@@ -93,7 +57,7 @@ func (s *Server) handleTracker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.limiter.allow(clientIP(r), time.Now()) {
+	if !s.limiter.Allow(ratelimit.ClientIP(r, false), time.Now()) {
 		http.Error(w, http.StatusText(http.StatusTooManyRequests), http.StatusTooManyRequests)
 		return
 	}
@@ -171,19 +135,4 @@ func writeOwnTracksOK(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, "[]")
-}
-
-// the proxy appends the real peer to the end of x-forwarded-for; anything before it is client-supplied
-func clientIP(r *http.Request) string {
-	if values := r.Header.Values("X-Forwarded-For"); len(values) > 0 {
-		parts := strings.Split(values[len(values)-1], ",")
-		if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
-			return ip
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }

@@ -16,6 +16,13 @@ type SearchAsset struct {
 	LocalDateTime    string
 	FileCreatedAt    string
 	IsFavorite       bool
+	IsTrashed        bool
+	MimeType         string
+	Width            int
+	Height           int
+	DurationMs       int
+	// original size, only with WithExif
+	FileSize int64
 }
 
 func (a SearchAsset) CreatedAt() (time.Time, bool) {
@@ -32,47 +39,99 @@ func (a SearchAsset) CreatedAt() (time.Time, bool) {
 	return time.Time{}, false
 }
 
+type SmartSearchParams struct {
+	Query    string
+	Size     int
+	Page     int
+	WithExif bool
+}
+
+type SearchPage struct {
+	Items   []SearchAsset
+	Total   int
+	HasNext bool
+}
+
 func (c *Client) SmartSearch(ctx context.Context, query string, size, page int) ([]SearchAsset, int, error) {
-	if size <= 0 {
-		size = 10
+	res, err := c.SmartSearchPage(ctx, SmartSearchParams{Query: query, Size: size, Page: page})
+	if err != nil {
+		return nil, 0, err
+	}
+	return res.Items, res.Total, nil
+}
+
+func (c *Client) SmartSearchPage(ctx context.Context, p SmartSearchParams) (SearchPage, error) {
+	if p.Size <= 0 {
+		p.Size = 10
 	}
 
-	body := map[string]any{"query": query, "size": size}
-	if page > 0 {
-		body["page"] = page
+	body := map[string]any{"query": p.Query, "size": p.Size}
+	if p.Page > 0 {
+		body["page"] = p.Page
+	}
+	if p.WithExif {
+		body["withExif"] = true
 	}
 
 	type apiAsset struct {
 		ID               string `json:"id"`
 		Type             string `json:"type"`
 		OriginalFileName string `json:"originalFileName"`
+		OriginalMimeType string `json:"originalMimeType"`
 		LocalDateTime    string `json:"localDateTime"`
 		FileCreatedAt    string `json:"fileCreatedAt"`
 		IsFavorite       bool   `json:"isFavorite"`
+		IsTrashed        bool   `json:"isTrashed"`
+		Width            *int   `json:"width"`
+		Height           *int   `json:"height"`
+		Duration         *int   `json:"duration"`
+		ExifInfo         *struct {
+			FileSize *int64 `json:"fileSizeInByte"`
+		} `json:"exifInfo"`
 	}
 
 	var resp struct {
 		Assets struct {
-			Items []apiAsset `json:"items"`
-			Total int        `json:"total"`
+			Items    []apiAsset `json:"items"`
+			Total    int        `json:"total"`
+			NextPage *string    `json:"nextPage"`
 		} `json:"assets"`
 	}
 	if err := c.doJSON(ctx, http.MethodPost, "/api/search/smart", body, &resp); err != nil {
-		return nil, 0, err
+		return SearchPage{}, err
 	}
 
-	assets := make([]SearchAsset, 0, len(resp.Assets.Items))
+	res := SearchPage{
+		Items:   make([]SearchAsset, 0, len(resp.Assets.Items)),
+		Total:   resp.Assets.Total,
+		HasNext: resp.Assets.NextPage != nil && *resp.Assets.NextPage != "",
+	}
 	for _, item := range resp.Assets.Items {
-		assets = append(assets, SearchAsset{
+		a := SearchAsset{
 			ID:               item.ID,
 			Type:             item.Type,
 			OriginalFileName: item.OriginalFileName,
+			MimeType:         item.OriginalMimeType,
 			LocalDateTime:    item.LocalDateTime,
 			FileCreatedAt:    item.FileCreatedAt,
 			IsFavorite:       item.IsFavorite,
-		})
+			IsTrashed:        item.IsTrashed,
+		}
+		if item.Width != nil {
+			a.Width = *item.Width
+		}
+		if item.Height != nil {
+			a.Height = *item.Height
+		}
+		if item.Duration != nil {
+			a.DurationMs = *item.Duration
+		}
+		if item.ExifInfo != nil && item.ExifInfo.FileSize != nil {
+			a.FileSize = *item.ExifInfo.FileSize
+		}
+		res.Items = append(res.Items, a)
 	}
-	return assets, resp.Assets.Total, nil
+	return res, nil
 }
 
 func (c *Client) DownloadThumbnail(ctx context.Context, assetID string) ([]byte, error) {

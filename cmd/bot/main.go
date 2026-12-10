@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -17,6 +20,8 @@ import (
 	"github.com/StarGest/telegram-immich-drop/internal/geocoder"
 	"github.com/StarGest/telegram-immich-drop/internal/i18n"
 	"github.com/StarGest/telegram-immich-drop/internal/immich"
+	"github.com/StarGest/telegram-immich-drop/internal/media"
+	"github.com/StarGest/telegram-immich-drop/internal/medialink"
 	"github.com/StarGest/telegram-immich-drop/internal/telegram"
 	"github.com/StarGest/telegram-immich-drop/internal/tracker"
 )
@@ -84,7 +89,21 @@ func run() error {
 		return err
 	}
 
-	trackerSrv := tracker.New(cfg.TrackerListenAddr, database, resolver, cfg.LocationMaxAccuracy, logger)
+	mux := http.NewServeMux()
+	signer := medialink.NewSigner(cfg.MediaSigningSecret, cfg.MediaSigningSecretOld, medialink.DefaultBucket)
+	mediaSrv := media.New(signer, database, func(u db.User) (string, error) {
+		if u.ImmichAPIKeyEnc == "" {
+			return "", media.ErrNoKey
+		}
+		key, err := cipher.Decrypt(u.ImmichAPIKeyEnc)
+		if err == nil && key == "" {
+			return "", media.ErrNoKey
+		}
+		return key, err
+	}, immichClient, cfg.IsAdmin, logger)
+	mediaSrv.TrustCF = cfg.TrustCFHeader
+	mediaSrv.Register(mux)
+	tracker.New(database, resolver, cfg.LocationMaxAccuracy, logger).Register(mux)
 
 	// local bot api gets no updates until the token is detached from the cloud one
 	if done, _, err := database.MetaGet(ctx, "cloud_logged_out"); err != nil {
@@ -108,14 +127,14 @@ func run() error {
 	logger.Info("started",
 		"version", version,
 		"db", cfg.DBPath,
-		"tracker_listen", cfg.TrackerListenAddr,
+		"listen", cfg.ListenAddr,
 		"admins", len(cfg.AdminIDs),
 		"default_timezone", cfg.DefaultTimezone.String(),
 	)
 
 	errCh := make(chan error, 3)
 	go func() {
-		errCh <- trackerSrv.Run(ctx)
+		errCh <- serveHTTP(ctx, cfg.ListenAddr, mux, logger)
 	}()
 	go func() {
 		errCh <- runLocationPurge(ctx, database, cfg.LocationRetention, logger)
@@ -215,5 +234,39 @@ func runLocationPurge(ctx context.Context, database *db.DB, retention time.Durat
 		case <-ticker.C:
 			purge()
 		}
+	}
+}
+
+func serveHTTP(ctx context.Context, addr string, h http.Handler, logger *slog.Logger) error {
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		// media handlers lift this per response for streams
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	logger.Info("http listening", "addr", addr)
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListenAndServe() }()
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			// streams that outlive the grace period
+			_ = srv.Close()
+			return fmt.Errorf("http: shutdown: %w", err)
+		}
+		return nil
+	case err := <-errCh:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return fmt.Errorf("http: listen: %w", err)
 	}
 }
