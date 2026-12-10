@@ -12,8 +12,8 @@ import (
 	"github.com/StarGest/telegram-immich-drop/internal/maps"
 )
 
-func helpTextFor(l *i18n.Locale, admin, debug bool) string {
-	text := l.T("texts.help")
+func helpTextFor(l *i18n.Locale, username string, admin, debug bool) string {
+	text := l.T("texts.help", "@"+username)
 	if debug {
 		text += l.T("texts.help_debug")
 	}

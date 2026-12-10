@@ -61,7 +61,7 @@ func (t *Bot) handleText(ctx context.Context, msg *models.Message) {
 	case "/settings":
 		t.sendSettings(ctx, msg.Chat.ID, *user)
 	case "/help":
-		t.sendMarkup(ctx, msg.Chat.ID, helpTextFor(l, t.cfg.IsAdmin(msg.From.ID), t.cfg.Debug), closeKeyboard(l))
+		t.sendHelp(ctx, msg.Chat.ID, *user)
 	case "/status":
 		t.handleStatus(ctx, msg, *user)
 	case "/albums":
@@ -146,7 +146,7 @@ func (t *Bot) handleStart(ctx context.Context, msg *models.Message, payload stri
 		return
 	}
 
-	t.sendSettings(ctx, msg.Chat.ID, user)
+	t.sendHelp(ctx, msg.Chat.ID, user)
 }
 
 func (t *Bot) dropPending(ctx context.Context, chatID int64, pending db.PendingInput) {
@@ -212,6 +212,12 @@ func (t *Bot) saveImmichKey(ctx context.Context, msg *models.Message, user db.Us
 	l := t.loc(user)
 	key := strings.TrimSpace(msg.Text)
 
+	// read it before the network calls, an expired pending is gone by the end
+	promptPending, hasPrompt, err := t.db.PendingInput(ctx, user.TgID, time.Now())
+	if err != nil {
+		t.logger.Warn("read pending failed", "tg_id", user.TgID, "err", err)
+	}
+
 	if _, err := t.api.DeleteMessage(ctx, &bot.DeleteMessageParams{
 		ChatID:    msg.Chat.ID,
 		MessageID: msg.ID,
@@ -231,26 +237,29 @@ func (t *Bot) saveImmichKey(ctx context.Context, msg *models.Message, user db.Us
 		return
 	case err != nil:
 		t.logger.Error("validate immich key failed", "tg_id", user.TgID, "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.immich_unreachable"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.immich_unreachable"))
 		return
 	}
 
 	encrypted, err := t.cipher.Encrypt(key)
 	if err != nil {
 		t.logger.Error("encrypt immich key failed", "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.key_internal_error"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.key_internal_error"))
 		return
 	}
 
 	if err := t.db.SetImmichKey(ctx, user.TgID, encrypted, info.DisplayName()); err != nil {
 		t.logger.Error("save immich key failed", "tg_id", user.TgID, "err", err)
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.key_save_failed"))
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.key_save_failed"))
 		return
 	}
 	if err := t.db.SetImmichUserID(ctx, user.TgID, info.ID); err != nil {
 		t.logger.Warn("save immich user id failed", "tg_id", user.TgID, "err", err)
 	}
-	if err := t.db.ClearPendingInput(ctx, user.TgID); err != nil {
+	// the prompt is done once the key is in
+	if hasPrompt {
+		t.dropPending(ctx, msg.Chat.ID, promptPending)
+	} else if err := t.db.ClearPendingInput(ctx, user.TgID); err != nil {
 		t.logger.Warn("clear pending failed", "err", err)
 	}
 	if err := t.db.ClearKeyTries(ctx, user.TgID); err != nil {
@@ -272,8 +281,18 @@ func (t *Bot) saveImmichKey(ctx context.Context, msg *models.Message, user db.Us
 		}
 	}
 
-	t.sendText(ctx, msg.Chat.ID, l.T("handlers.key_accepted")+permissionWarning)
-	t.sendSettings(ctx, msg.Chat.ID, user)
+	if permissionWarning == "" {
+		t.sendEphemeral(ctx, msg.Chat.ID, l.T("handlers.key_accepted"))
+	} else {
+		// the list of missing rights stays until the user fixes the key
+		t.sendText(ctx, msg.Chat.ID, l.T("handlers.key_accepted")+permissionWarning)
+	}
+	t.sendHelp(ctx, msg.Chat.ID, user)
+}
+
+func (t *Bot) sendHelp(ctx context.Context, chatID any, user db.User) {
+	l := t.loc(user)
+	t.sendMarkup(ctx, chatID, helpTextFor(l, t.username, t.cfg.IsAdmin(user.TgID), t.cfg.Debug), closeKeyboard(l))
 }
 
 func (t *Bot) sendSettings(ctx context.Context, chatID any, user db.User) *models.Message {

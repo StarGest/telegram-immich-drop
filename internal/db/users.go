@@ -66,9 +66,9 @@ func (d *DB) EnsureUser(ctx context.Context, tgID int64, username string) (User,
 
 	now := time.Now().Unix()
 	_, err = d.ExecContext(ctx,
-		`INSERT OR IGNORE INTO users (tg_id, username, tracker_token, is_allowed, created_at, search_limit)
-		 VALUES (?, ?, ?, 0, ?, 20)`,
-		tgID, username, token, now,
+		`INSERT OR IGNORE INTO users (tg_id, username, tracker_token, is_allowed, created_at, search_limit, map_provider)
+		 VALUES (?, ?, ?, 0, ?, 20, ?)`,
+		tgID, username, token, now, d.DefaultMap,
 	)
 	if err != nil {
 		return User{}, fmt.Errorf("db: insert user: %w", err)

@@ -130,6 +130,7 @@ cp .env.example .env
 | `LOCATION_MAX_ACCURACY_M` | точки с худшей точностью отбрасываются, по умолчанию 100 |
 | `TRACKER_MAX_SPEED_KMH` | проверка на подмену GPS, см. ниже, по умолчанию 250, `0` выключает |
 | `DEFAULT_TIMEZONE` | пояс, когда координат нет, по умолчанию `Europe/Moscow` |
+| `DEFAULT_MAP` | карта для новых пользователей: `osm`, `google` или `yandex`, по умолчанию `osm`. Каждый меняет её в `/settings` |
 | `GEOCODER` | `immich` или `nominatim` для поиска адресов, по умолчанию `immich`. Nominatim отдаёт названия на языке бота у пользователя, Immich на своём |
 | `NOMINATIM_URL`, `NOMINATIM_USER_AGENT` | сервер Nominatim и user agent с вашим контактом, для `nominatim` agent обязателен |
 | `LOG_LEVEL` | `debug`, `info`, `warn` или `error`, по умолчанию `info` |
@@ -383,3 +384,5 @@ OwnTracks (Android, iOS):
 ## Лицензия
 
 MIT
+
+Лицензии Go-модулей, которые использует бот, лежат в [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

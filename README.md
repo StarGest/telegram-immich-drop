@@ -130,6 +130,7 @@ Optional:
 | `LOCATION_MAX_ACCURACY_M` | points with worse accuracy are dropped, default 100 |
 | `TRACKER_MAX_SPEED_KMH` | spoofing check, see below, default 250, `0` turns it off |
 | `DEFAULT_TIMEZONE` | zone when there are no coordinates, default `Europe/Moscow` |
+| `DEFAULT_MAP` | map link for new users: `osm`, `google` or `yandex`, default `osm`. Users change it in `/settings` |
 | `GEOCODER` | `immich` or `nominatim` for address search, default `immich`. Nominatim returns names in the user's bot language, Immich in its own |
 | `NOMINATIM_URL`, `NOMINATIM_USER_AGENT` | Nominatim server and a user agent with your contact, the agent is required for `nominatim` |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error`, default `info` |
@@ -383,3 +384,5 @@ See [SECURITY.md](SECURITY.md).
 ## License
 
 MIT
+
+Licenses of the Go modules used by the bot are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

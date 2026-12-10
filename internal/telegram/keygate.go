@@ -62,17 +62,17 @@ func (t *Bot) gate(ctx context.Context, msg *models.Message) (*db.User, bool) {
 // keyRejected counts a bad key, the streak ends the chat for keyMute; a user who already has a key is not counted
 func (t *Bot) keyRejected(ctx context.Context, l *i18n.Locale, chatID any, user db.User, text string) {
 	if user.ImmichAPIKeyEnc != "" {
-		t.sendText(ctx, chatID, text)
+		t.sendEphemeral(ctx, chatID, text)
 		return
 	}
 	fails, err := t.db.BumpKeyFail(ctx, user.TgID)
 	if err != nil {
 		t.logger.Error("bump key fail failed", "tg_id", user.TgID, "err", err)
-		t.sendText(ctx, chatID, text)
+		t.sendEphemeral(ctx, chatID, text)
 		return
 	}
 	if fails < keyTries {
-		t.sendText(ctx, chatID, text+l.T("handlers.key_tries_left", keyTries-fails))
+		t.sendEphemeral(ctx, chatID, text+l.T("handlers.key_tries_left", keyTries-fails))
 		return
 	}
 	if err := t.db.LockKey(ctx, user.TgID, time.Now().Add(keyMute).Unix()); err != nil {

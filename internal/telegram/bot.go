@@ -353,7 +353,10 @@ const ephemeralTTL = 20 * time.Second
 
 func (t *Bot) sendEphemeral(ctx context.Context, chatID any, text string) {
 	// tg has no toasts for command replies, a short lived hint is the closest thing
-	m := t.sendText(ctx, chatID, text)
+	t.deleteAfter(t.sendText(ctx, chatID, text))
+}
+
+func (t *Bot) deleteAfter(m *models.Message) {
 	if m == nil {
 		return
 	}

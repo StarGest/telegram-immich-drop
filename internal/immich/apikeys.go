@@ -60,6 +60,9 @@ func MissingPermissions(have []string) []string {
 
 	set := make(map[string]struct{}, len(have))
 	for _, p := range have {
+		if p == "all" {
+			return nil
+		}
 		set[p] = struct{}{}
 	}
 

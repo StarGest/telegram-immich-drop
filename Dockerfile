@@ -24,6 +24,7 @@ WORKDIR /app
 COPY --from=build /out/bot /app/bot
 # locales are read from disk, mount your own over /app/locales
 COPY locales /app/locales
+COPY LICENSE THIRD_PARTY_LICENSES.md /app/
 # host umask may leave the files unreadable for the bot user
 RUN chmod -R a+rX /app/locales
 

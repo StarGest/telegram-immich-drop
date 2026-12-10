@@ -20,6 +20,9 @@ var migrationsFS embed.FS
 
 type DB struct {
 	*sql.DB
+
+	// map provider for new users
+	DefaultMap string
 }
 
 func Open(ctx context.Context, path string) (*DB, error) {
@@ -49,7 +52,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		return nil, err
 	}
 
-	return &DB{DB: sqlDB}, nil
+	return &DB{DB: sqlDB, DefaultMap: "osm"}, nil
 }
 
 func migrate(ctx context.Context, sqlDB *sql.DB) error {

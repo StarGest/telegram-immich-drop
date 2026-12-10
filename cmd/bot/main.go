@@ -65,6 +65,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	database.DefaultMap = cfg.DefaultMap
 	defer database.Close()
 
 	cipher, err := crypto.New(cfg.EncryptionKey)

@@ -64,6 +64,7 @@ type Config struct {
 
 	Geocoder           string
 	NominatimURL       string
+	DefaultMap         string
 	NominatimUserAgent string
 
 	LocalesDir string
@@ -166,6 +167,12 @@ func Load() (*Config, error) {
 	case "immich", "nominatim":
 	default:
 		add("GEOCODER must be \"immich\" or \"nominatim\", got %q", cfg.Geocoder)
+	}
+	cfg.DefaultMap = strings.ToLower(env("DEFAULT_MAP", "osm"))
+	switch cfg.DefaultMap {
+	case "osm", "google", "yandex":
+	default:
+		add("DEFAULT_MAP must be osm, google or yandex, got %q", cfg.DefaultMap)
 	}
 	cfg.NominatimURL = strings.TrimRight(env("NOMINATIM_URL", "https://nominatim.openstreetmap.org"), "/")
 	cfg.NominatimUserAgent = env("NOMINATIM_USER_AGENT", "")
