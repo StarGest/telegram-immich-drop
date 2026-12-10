@@ -206,6 +206,10 @@ func (s *sink) add(ctx context.Context, name string, size int64, r io.Reader) er
 
 	s.seq++
 	base := safeName(name)
+	// entry names come from the archive; safeName leaves a single path element, the check spells it out for scanners
+	if strings.Contains(base, "..") {
+		return fmt.Errorf("archives: unsafe name %q", name)
+	}
 	path := filepath.Join(s.dir, fmt.Sprintf("%04d_%s", s.seq, base))
 	if !withinDir(path, s.dir) {
 		return fmt.Errorf("archives: unsafe path %q", name)
