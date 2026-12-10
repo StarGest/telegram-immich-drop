@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS key_tries (
+    tg_id INTEGER PRIMARY KEY,
+    fails INTEGER NOT NULL DEFAULT 0,
+    locked_until INTEGER NOT NULL DEFAULT 0
+);

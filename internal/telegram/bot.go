@@ -193,10 +193,18 @@ func (t *Bot) commandList(l *i18n.Locale, admin bool) []models.BotCommand {
 	return cmds
 }
 
+// without a key the menu shows nothing but /start, every other command would only ask for the key
+func (t *Bot) userCommands(user db.User) []models.BotCommand {
+	if user.ImmichAPIKeyEnc == "" {
+		return []models.BotCommand{{Command: "start", Description: t.loc(user).T("bot.cmd_start")}}
+	}
+	return t.commandList(t.loc(user), t.cfg.IsAdmin(user.TgID))
+}
+
 // chat scope wins over the default list, so a user with their own language gets their own menu
 func (t *Bot) setUserCommands(ctx context.Context, user db.User) error {
 	_, err := t.api.SetMyCommands(ctx, &bot.SetMyCommandsParams{
-		Commands: t.commandList(t.loc(user), t.cfg.IsAdmin(user.TgID)),
+		Commands: t.userCommands(user),
 		Scope:    &models.BotCommandScopeChat{ChatID: user.TgID},
 	})
 	return err
@@ -217,7 +225,7 @@ func (t *Bot) setCommands(ctx context.Context) error {
 	var firstErr error
 	for _, u := range users {
 		known[u.TgID] = true
-		if u.Lang == "" && !t.cfg.IsAdmin(u.TgID) {
+		if u.Lang == "" && !t.cfg.IsAdmin(u.TgID) && u.ImmichAPIKeyEnc != "" {
 			continue
 		}
 		if err := t.setUserCommands(ctx, u); err != nil && firstErr == nil {
@@ -241,7 +249,7 @@ func (t *Bot) handleUpdate(ctx context.Context, b *bot.Bot, update *models.Updat
 		return
 	}
 	if cq := update.CallbackQuery; cq != nil {
-		if privateCallback(cq) {
+		if privateCallback(cq) && !t.muted(ctx, cq.From.ID) {
 			t.handleCallback(ctx, cq)
 		}
 		return
@@ -258,6 +266,13 @@ func (t *Bot) handleUpdate(ctx context.Context, b *bot.Bot, update *models.Updat
 	}
 	// tg resends live location as edits; any other edit would run the message again
 	if edited && msg.Location == nil {
+		return
+	}
+	if t.muted(ctx, msg.From.ID) {
+		// a key that lands during the mute must not stay in the chat
+		if msg.Text != "" {
+			t.deleteInputMessage(ctx, msg)
+		}
 		return
 	}
 
@@ -312,7 +327,7 @@ func (t *Bot) authorize(ctx context.Context, msg *models.Message) (*db.User, boo
 }
 
 func (t *Bot) handleContact(ctx context.Context, msg *models.Message) {
-	user, ok := t.authorize(ctx, msg)
+	user, ok := t.gate(ctx, msg)
 	if !ok {
 		return
 	}

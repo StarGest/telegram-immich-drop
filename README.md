@@ -208,6 +208,8 @@ The `telegram-bot-api` image is pinned by digest and has a healthcheck on port 8
 
 In the bot send `/start`, then the key in one message. The bot deletes that message and stores the key encrypted with AES-256-GCM.
 
+Without a key the bot does nothing: the menu holds `/start` alone, other commands and files are refused. After 10 bad keys in a row the bot stays quiet for 12 hours and stops reading messages.
+
 If the key lacks permissions, the bot saves it anyway and lists what is missing.
 
 `asset.view` and `asset.download` are new, inline search needs them. Add these two permissions to old keys in Immich or create a new key.

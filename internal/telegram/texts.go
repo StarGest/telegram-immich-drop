@@ -8,6 +8,7 @@ import (
 
 	"github.com/StarGest/telegram-immich-drop/internal/db"
 	"github.com/StarGest/telegram-immich-drop/internal/i18n"
+	"github.com/StarGest/telegram-immich-drop/internal/immich"
 	"github.com/StarGest/telegram-immich-drop/internal/maps"
 )
 
@@ -24,7 +25,19 @@ func helpTextFor(l *i18n.Locale, admin, debug bool) string {
 
 func rotateConfirmText(l *i18n.Locale) string { return l.T("texts.rotate_confirm") }
 
-func askAPIKeyText(l *i18n.Locale) string { return l.T("texts.ask_api_key") }
+// every right the bot calls, immich rejects the request without it
+func permissionList() string {
+	var b strings.Builder
+	for i, p := range immich.RequiredPermissions {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString("<code>" + p + "</code>")
+	}
+	return b.String()
+}
+
+func askAPIKeyText(l *i18n.Locale) string { return l.T("texts.ask_api_key", permissionList()) }
 
 func invalidKeyText(l *i18n.Locale) string { return l.T("texts.invalid_key") }
 

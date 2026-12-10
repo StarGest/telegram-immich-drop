@@ -26,7 +26,7 @@ func (t *Bot) handleText(ctx context.Context, msg *models.Message) {
 		return
 	}
 
-	user, ok := t.authorize(ctx, msg)
+	user, ok := t.gate(ctx, msg)
 	if !ok {
 		return
 	}
@@ -139,6 +139,9 @@ func (t *Bot) handleStart(ctx context.Context, msg *models.Message, payload stri
 	}
 
 	if user.ImmichAPIKeyEnc == "" {
+		if err := t.setUserCommands(ctx, user); err != nil {
+			t.logger.Warn("set user commands failed", "tg_id", user.TgID, "err", err)
+		}
 		t.askAPIKey(ctx, l, msg.Chat.ID, user.TgID)
 		return
 	}
@@ -217,14 +220,14 @@ func (t *Bot) saveImmichKey(ctx context.Context, msg *models.Message, user db.Us
 	}
 
 	if key == "" || strings.ContainsAny(key, " \n\t") {
-		t.sendText(ctx, msg.Chat.ID, l.T("handlers.key_format"))
+		t.keyRejected(ctx, l, msg.Chat.ID, user, l.T("handlers.key_format"))
 		return
 	}
 
 	info, err := t.immich.WithKey(key).ValidateKey(ctx)
 	switch {
 	case errors.Is(err, immich.ErrUnauthorized):
-		t.sendMarkup(ctx, msg.Chat.ID, invalidKeyText(l), cancelKeyboard(l, "set:cancel"))
+		t.keyRejected(ctx, l, msg.Chat.ID, user, invalidKeyText(l))
 		return
 	case err != nil:
 		t.logger.Error("validate immich key failed", "tg_id", user.TgID, "err", err)
@@ -250,10 +253,17 @@ func (t *Bot) saveImmichKey(ctx context.Context, msg *models.Message, user db.Us
 	if err := t.db.ClearPendingInput(ctx, user.TgID); err != nil {
 		t.logger.Warn("clear pending failed", "err", err)
 	}
+	if err := t.db.ClearKeyTries(ctx, user.TgID); err != nil {
+		t.logger.Warn("clear key tries failed", "tg_id", user.TgID, "err", err)
+	}
 
 	user.ImmichAPIKeyEnc = encrypted
 	user.ImmichUserID = info.ID
 	user.ImmichUserName = info.DisplayName()
+
+	if err := t.setUserCommands(ctx, user); err != nil {
+		t.logger.Warn("set user commands failed", "tg_id", user.TgID, "err", err)
+	}
 
 	permissionWarning := ""
 	if perms, permErr := t.immich.WithKey(key).APIKeyPermissions(ctx); permErr == nil {
@@ -402,7 +412,7 @@ func (t *Bot) handleInvite(ctx context.Context, l *i18n.Locale, msg *models.Mess
 }
 
 func (t *Bot) handleLocation(ctx context.Context, msg *models.Message, edited bool) {
-	user, ok := t.authorize(ctx, msg)
+	user, ok := t.gate(ctx, msg)
 	if !ok {
 		return
 	}

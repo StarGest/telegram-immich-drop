@@ -39,6 +39,10 @@ func (t *Bot) handleCallback(ctx context.Context, cq *models.CallbackQuery) {
 		answer = l.T("cb.no_access")
 		return
 	}
+	if user.ImmichAPIKeyEnc == "" && cq.Data != "set:cancel" {
+		answer = l.T("handlers.need_key")
+		return
+	}
 
 	prefix, rest, _ := strings.Cut(cq.Data, ":")
 	switch prefix {

@@ -25,7 +25,7 @@ const maxLocalAPIFileSize = 2000 * 1024 * 1024
 const uploadTimeout = 20 * time.Minute
 
 func (t *Bot) handleMedia(ctx context.Context, msg *models.Message) {
-	user, ok := t.authorize(ctx, msg)
+	user, ok := t.gate(ctx, msg)
 	if !ok {
 		return
 	}
