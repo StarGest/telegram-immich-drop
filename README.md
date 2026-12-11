@@ -13,7 +13,6 @@ The bot runs through a local Telegram Bot API server, so it accepts files up to 
 - iPhone Live Photos and file pairs with the same name are linked in Immich into one live photo.
 - Capture date is read from EXIF, video metadata and the file name. The bot calculates the time zone from GPS coordinates.
 - Location is detected from GPS tags in the file, tracker data, photos in Immich, a Telegram live location or a snapshot close in time. GPS spoofing check. The card has a button to find the place again.
-- Files that are already in Immich keep their date and location. The card shows how many there are.
 - Albums: adding to your own and shared albums, a quick repeat of the last choice and auto-upload to a chosen album for a set period (for example, for the duration of a trip). From the bot you can also create, rename and delete albums, manage members, set up public links with short addresses and get notifications about invitations.
 - Tagging people from Immich. It lets you name face clusters, set a birth date, pick the main photo, hide extra profiles (the bot asks for confirmation) and merge duplicates.
 - Every user has an own Immich API key (stored encrypted), so files go to the sender's library. A separate personal link is issued for the GPS tracker.
