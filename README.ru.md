@@ -6,10 +6,6 @@ Telegram-бот для удобной загрузки медиа в Immich. П�
 
 Бот работает через локальный сервер Telegram Bot API, поэтому принимает файлы до 2 ГБ. Файлы больше 2 ГБ бот не скачивает и пишет об этом в чат.
 
-| Карточка загрузки | Альбом | Публичная ссылка | Настройки |
-|---|---|---|---|
-| <img src="doc/screenshots/ru-upload-result-card.jpg" width="200"> | <img src="doc/screenshots/ru-album.jpg" width="200"> | <img src="doc/screenshots/ru-share-link.jpg" width="200"> | <img src="doc/screenshots/ru-bot-settings.jpg" width="200"> |
-
 ## Возможности
 
 - Фото, видео, кружки, GIF, документы и пересланные сообщения. Форматы JPG, PNG, HEIC/HEIF, AVIF, WebP, TIFF, RAW (DNG, CR2, CR3, NEF, ARW и другие), MOV, MP4, MKV, WebM, AVI, 3GP.

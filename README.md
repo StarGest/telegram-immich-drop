@@ -6,10 +6,6 @@ A Telegram bot for easy media upload to Immich. Just send or forward it a photo,
 
 The bot runs through a local Telegram Bot API server, so it accepts files up to 2 GB. Files over 2 GB are not downloaded and the bot says so in the chat.
 
-| Upload card | Album | Public link | Settings |
-|---|---|---|---|
-| <img src="doc/screenshots/en-upload-result-card.jpg" width="200"> | <img src="doc/screenshots/en-album.jpg" width="200"> | <img src="doc/screenshots/en-share-link.jpg" width="200"> | <img src="doc/screenshots/en-bot-settings.jpg" width="200"> |
-
 ## Features
 
 - Photos, videos, video notes, GIFs, documents and forwarded messages. Formats: JPG, PNG, HEIC/HEIF, AVIF, WebP, TIFF, RAW (DNG, CR2, CR3, NEF, ARW and others), MOV, MP4, MKV, WebM, AVI, 3GP.
