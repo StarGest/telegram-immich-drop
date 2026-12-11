@@ -100,4 +100,12 @@ func TestDateEdited(t *testing.T) {
 	if !dateEdited(a, db.BotAsset{DateOrigin: db.OriginOther, TargetTS: 4000}, true, nil) {
 		t.Fatal("differs from what the bot applied")
 	}
+	file = 5000
+	if dateEdited(a, db.BotAsset{DateOrigin: db.OriginExif}, true, &file) {
+		t.Fatal("bot kept the own exif date and immich still has it")
+	}
+	file = 4000
+	if !dateEdited(a, db.BotAsset{DateOrigin: db.OriginExif}, true, &file) {
+		t.Fatal("own exif date was changed in immich after the upload")
+	}
 }

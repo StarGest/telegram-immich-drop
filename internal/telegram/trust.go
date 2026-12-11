@@ -36,7 +36,7 @@ func dateEdited(a immich.AssetExif, r db.BotAsset, byBot bool, fileDate *int64) 
 	at := a.TakenAt.Unix()
 	if byBot {
 		if r.DateOrigin == db.OriginExif {
-			return false
+			return fileDate != nil && absInt(at-*fileDate) > 1
 		}
 		return r.ManualDate || absInt(at-r.TargetTS) > 1
 	}

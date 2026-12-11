@@ -143,7 +143,7 @@ func (t *Bot) immichGeo(ctx context.Context, scope resolveScope, target int64) (
 	}
 	searched := time.Since(started)
 
-	points := t.trustedPoints(ctx, items)
+	points := t.trustedPoints(ctx, items, t.batchAssetSet(ctx, scope.batchID))
 	t.logger.Info("immich geo search", "window_min", window/time.Minute, "assets", len(items),
 		"points", len(points), "search_ms", searched.Milliseconds(), "total_ms", time.Since(started).Milliseconds())
 	p, ok := pickPhotoGeo(points, target, maxWin, photoRing, t.clusterRadius(user.GeoClusterRadiusM))
@@ -161,9 +161,29 @@ func (t *Bot) immichGeo(ctx context.Context, scope resolveScope, target int64) (
 	return res, true
 }
 
-func (t *Bot) trustedPoints(ctx context.Context, items []immich.AssetExif) []photoPoint {
+// files of the batch itself carry the place being looked for, after a date change they would only echo it back
+func (t *Bot) batchAssetSet(ctx context.Context, batchID int64) map[string]bool {
+	if batchID <= 0 {
+		return nil
+	}
+	ids, err := t.db.AssetIDs(ctx, batchID)
+	if err != nil {
+		t.logger.Warn("asset ids failed", "batch_id", batchID, "err", err)
+		return nil
+	}
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set
+}
+
+func (t *Bot) trustedPoints(ctx context.Context, items []immich.AssetExif, skip map[string]bool) []photoPoint {
 	ids := make([]string, 0, len(items))
 	for _, a := range items {
+		if skip[a.ID] {
+			continue
+		}
 		if a.HasGeo() && !a.TakenAt.IsZero() {
 			ids = append(ids, a.ID)
 		}
@@ -176,7 +196,7 @@ func (t *Bot) trustedPoints(ctx context.Context, items []immich.AssetExif) []pho
 
 	points := make([]photoPoint, 0, len(ids))
 	for _, a := range items {
-		if !a.HasGeo() || a.TakenAt.IsZero() {
+		if skip[a.ID] || !a.HasGeo() || a.TakenAt.IsZero() {
 			continue
 		}
 		r, byBot := rows[a.ID]

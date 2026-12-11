@@ -44,7 +44,9 @@ func (t *Bot) showImmichValues(ctx context.Context, batch *db.Batch) {
 	}
 
 	t.updateBatch(ctx, batch.BatchID, func(b *db.Batch) bool {
-		if !b.ManualDateOverride && !info.TakenAt.IsZero() {
+		// a value adopted from an edited duplicate is the same immich value, and it keeps
+		// the batch protected when files of its own arrive later
+		if !b.ManualDateOverride && b.DateSource != dateDup && !info.TakenAt.IsZero() {
 			b.TargetTimestamp = info.TakenAt.Unix()
 			b.NaiveExifLocal = nil
 			b.DateSource = dateAsImmich
@@ -52,7 +54,7 @@ func (t *Bot) showImmichValues(ctx context.Context, batch *db.Batch) {
 				b.Timezone = info.TimeZone
 			}
 		}
-		if !b.ManualGeoOverride {
+		if !b.ManualGeoOverride && b.GeoKind != geoKindDup {
 			b.Lat, b.Lon = nil, nil
 			if info.HasGeo() {
 				lat, lon := *info.Lat, *info.Lon
@@ -167,6 +169,6 @@ func (t *Bot) adoptDuplicate(ctx context.Context, apiKey string, batch *db.Batch
 		}
 	}
 	if dateDone || geoDone {
-		t.reapplyBatch(ctx, client, fresh, dateDone, geoDone)
+		t.reapplyBatch(ctx, client, *batch, dateDone, geoDone)
 	}
 }
