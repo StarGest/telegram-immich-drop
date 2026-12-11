@@ -38,12 +38,16 @@ func cardText(l *i18n.Locale, b db.Batch, publicURL, mapProvider, stage, place s
 	}
 
 	// stage is built from locale strings plus already escaped file names
-	if stage != "" && b.Status == db.BatchCollecting {
+	if stage != "" && b.Status != db.BatchDeleted {
 		out.WriteString("🔄 <i>" + stage + "</i>\n")
 	}
 
 	if b.DuplicatesCount > 0 {
-		out.WriteString(l.T("card.duplicates", b.DuplicatesCount))
+		if b.DuplicatesCount >= total-b.FailedCount {
+			out.WriteString(l.T("card.duplicates_all"))
+		} else {
+			out.WriteString(l.T("card.duplicates", b.DuplicatesCount, l.Plural("card.file_plural", b.DuplicatesCount)))
+		}
 	}
 	if b.FailedCount > 0 {
 		out.WriteString(l.T("card.failed_count", b.FailedCount))
@@ -193,6 +197,8 @@ func dateSourceLabel(l *i18n.Locale, source string) string {
 		return l.T("card.date_src_message")
 	case "manual":
 		return l.T("card.date_src_manual")
+	case dateDup, dateAsImmich:
+		return l.T("card.date_src_immich")
 	default:
 		return l.T("card.date_src_unknown")
 	}
@@ -215,6 +221,12 @@ func cardKeyboard(l *i18n.Locale, b db.Batch, user db.User, retryable int, now t
 			{Text: l.T("card.btn_date"), CallbackData: prefix + "date"},
 			{Text: geoButton, CallbackData: prefix + "geo"},
 		},
+	}
+
+	if loaded := b.PhotosCount + b.VideosCount - b.FailedCount; loaded > 0 && b.GeoExifCount < loaded && b.Status != db.BatchDeleted {
+		rows = append(rows, []models.InlineKeyboardButton{
+			{Text: l.T("card.btn_regeo"), CallbackData: prefix + "regeo"},
+		})
 	}
 
 	rows = append(rows, []models.InlineKeyboardButton{

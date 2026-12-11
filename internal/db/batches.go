@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 const (
@@ -58,16 +59,18 @@ type Batch struct {
 	AlbumName          *string
 	ManualDateOverride bool
 	ManualGeoOverride  bool
-	PhotosCount        int
-	VideosCount        int
-	DuplicatesCount    int
-	FailedCount        int
-	GeoExifCount       int
-	GeoOtherCount      int
-	DateExifCount      int
-	DateOtherCount     int
-	Status             string
-	LastActivityAt     int64
+	// geo was picked from the regeo list, files with own gps stay as they are
+	GeoConfirmed    bool
+	PhotosCount     int
+	VideosCount     int
+	DuplicatesCount int
+	FailedCount     int
+	GeoExifCount    int
+	GeoOtherCount   int
+	DateExifCount   int
+	DateOtherCount  int
+	Status          string
+	LastActivityAt  int64
 }
 
 type BatchAsset struct {
@@ -92,7 +95,7 @@ const batchColumns = `batch_id, tg_id, forward_sender_tg_id, forward_sender_name
 	album_id, album_name, manual_date_override, manual_geo_override,
 	photos_count, videos_count, duplicates_count, failed_count, status, last_activity_at,
 	source_sent_at, geo_exif_count, geo_other_count, date_exif_count, date_other_count,
-	geo_chain, geo_root, geo_kind, geo_sender, geo_diff`
+	geo_chain, geo_root, geo_kind, geo_sender, geo_diff, geo_confirmed`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -121,7 +124,7 @@ func scanBatch(row scanner) (Batch, error) {
 		&albumID, &albumName, &b.ManualDateOverride, &b.ManualGeoOverride,
 		&b.PhotosCount, &b.VideosCount, &b.DuplicatesCount, &b.FailedCount, &b.Status, &b.LastActivityAt,
 		&b.SourceSentAt, &b.GeoExifCount, &b.GeoOtherCount, &b.DateExifCount, &b.DateOtherCount,
-		&b.GeoChain, &b.GeoRoot, &b.GeoKind, &b.GeoSender, &b.GeoDiff,
+		&b.GeoChain, &b.GeoRoot, &b.GeoKind, &b.GeoSender, &b.GeoDiff, &b.GeoConfirmed,
 	)
 	if err != nil {
 		return Batch{}, err
@@ -251,7 +254,7 @@ func (d *DB) SaveBatch(ctx context.Context, b Batch) error {
 			geo_kind = ?, geo_sender = ?, geo_diff = ?,
 			suggested_caption = ?, applied_description = ?,
 			album_id = ?, album_name = ?,
-			manual_date_override = ?, manual_geo_override = ?,
+			manual_date_override = ?, manual_geo_override = ?, geo_confirmed = ?,
 			photos_count = ?, videos_count = ?, duplicates_count = ?,
 			geo_exif_count = ?, geo_other_count = ?, date_exif_count = ?, date_other_count = ?,
 			status = ?, last_activity_at = ?
@@ -263,7 +266,7 @@ func (d *DB) SaveBatch(ctx context.Context, b Batch) error {
 		b.GeoKind, b.GeoSender, b.GeoDiff,
 		b.SuggestedCaption, b.AppliedDescription,
 		b.AlbumID, b.AlbumName,
-		b.ManualDateOverride, b.ManualGeoOverride,
+		b.ManualDateOverride, b.ManualGeoOverride, b.GeoConfirmed,
 		b.PhotosCount, b.VideosCount, b.DuplicatesCount,
 		b.GeoExifCount, b.GeoOtherCount, b.DateExifCount, b.DateOtherCount,
 		b.Status, b.LastActivityAt,
@@ -552,6 +555,91 @@ func (d *DB) NearestBatches(ctx context.Context, tgID int64, target, windowSec i
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("db: nearest batches rows: %w", err)
+	}
+	return out, nil
+}
+
+// what the bot knew about an asset it uploaded itself
+type BotAsset struct {
+	AssetID    string
+	GeoOrigin  string
+	DateOrigin string
+	Lat, Lon   *float64
+	TargetTS   int64
+	ManualGeo  bool
+	ManualDate bool
+	// the place was picked from the regeo list
+	GeoConfirmed bool
+}
+
+// first non-duplicate row per asset, duplicates never carry what the bot applied
+func (d *DB) BotAssets(ctx context.Context, ids []string) (map[string]BotAsset, error) {
+	out := make(map[string]BotAsset, len(ids))
+	const chunk = 500
+	for start := 0; start < len(ids); start += chunk {
+		part := ids[start:min(start+chunk, len(ids))]
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
+		args := make([]any, len(part))
+		for i, id := range part {
+			args[i] = id
+		}
+		rows, err := d.QueryContext(ctx,
+			`SELECT a.immich_asset_id, a.geo_origin, a.date_origin, b.lat, b.lon,
+			        b.target_timestamp, b.manual_geo_override, b.manual_date_override, b.geo_confirmed
+			   FROM batch_assets a JOIN batches b ON b.batch_id = a.batch_id
+			  WHERE a.is_duplicate = 0 AND a.immich_asset_id IN (`+marks+`)
+			  ORDER BY a.id DESC`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("db: bot assets: %w", err)
+		}
+		for rows.Next() {
+			var (
+				r        BotAsset
+				lat, lon sql.NullFloat64
+			)
+			if err := rows.Scan(&r.AssetID, &r.GeoOrigin, &r.DateOrigin, &lat, &lon,
+				&r.TargetTS, &r.ManualGeo, &r.ManualDate, &r.GeoConfirmed); err != nil {
+				_ = rows.Close()
+				return nil, fmt.Errorf("db: scan bot asset: %w", err)
+			}
+			r.Lat, r.Lon = nullFloatPtr(lat), nullFloatPtr(lon)
+			out[r.AssetID] = r
+		}
+		err = rows.Err()
+		_ = rows.Close()
+		if err != nil {
+			return nil, fmt.Errorf("db: bot assets rows: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// uploaded files of a batch, failed ones have no asset to patch
+func (d *DB) BatchAssets(ctx context.Context, batchID int64) ([]BatchAsset, error) {
+	rows, err := d.QueryContext(ctx,
+		`SELECT id, batch_id, file_unique_id, immich_asset_id, is_duplicate, geo_origin, date_origin
+		   FROM batch_assets
+		  WHERE batch_id = ? AND immich_asset_id IS NOT NULL AND immich_asset_id != '' AND status = ?
+		  ORDER BY id`, batchID, AssetOK)
+	if err != nil {
+		return nil, fmt.Errorf("db: batch assets: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []BatchAsset
+	for rows.Next() {
+		var (
+			a  BatchAsset
+			id sql.NullString
+		)
+		if err := rows.Scan(&a.ID, &a.BatchID, &a.FileUniqueID, &id, &a.IsDuplicate, &a.GeoOrigin, &a.DateOrigin); err != nil {
+			return nil, fmt.Errorf("db: scan batch asset: %w", err)
+		}
+		a.ImmichAssetID = nullStringPtr(id)
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("db: batch assets rows: %w", err)
 	}
 	return out, nil
 }

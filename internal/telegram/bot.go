@@ -44,6 +44,9 @@ type Bot struct {
 
 	runtimesMu sync.Mutex
 	runtimes   map[int64]*batchRuntime
+
+	replaceMu  sync.Mutex
+	replaceOps map[int64]replaceOp
 	timers     map[int64]*time.Timer
 
 	placesMu sync.Mutex
@@ -84,6 +87,7 @@ func New(ctx context.Context, cfg *config.Config, database *db.DB, cipher *crypt
 		logger:         logger,
 		downloadClient: &http.Client{Timeout: 15 * time.Minute},
 		runtimes:       make(map[int64]*batchRuntime),
+		replaceOps:     make(map[int64]replaceOp),
 		timers:         make(map[int64]*time.Timer),
 		places:         make(map[string]placeEntry),
 		searchCancel:   make(map[int64]context.CancelFunc),

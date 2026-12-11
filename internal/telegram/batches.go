@@ -31,6 +31,7 @@ type batchRuntime struct {
 
 	geoSync    sync.Mutex
 	geoOptions []geocoder.Place
+	regeo      []geoResult
 	geoCancel  context.CancelFunc
 	geoToken   uint64
 

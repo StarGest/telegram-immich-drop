@@ -98,6 +98,11 @@ func (t *Bot) handleSettingsCallback(ctx context.Context, cq *models.CallbackQue
 		return
 	}
 
+	if raw, ok := strings.CutPrefix(action, "photoset:"); ok {
+		t.setPhotoGeo(ctx, cq, user, raw)
+		return
+	}
+
 	if t.handlePeriodCallback(ctx, cq, user, action) {
 		return
 	}
@@ -135,6 +140,9 @@ func (t *Bot) handleSettingsCallback(ctx context.Context, cq *models.CallbackQue
 
 	case "geo":
 		t.editMessage(ctx, cq, t.geoWindowText(user), geoWindowKeyboard(l, user))
+
+	case "photo":
+		t.editMessage(ctx, cq, t.photoGeoText(user), photoGeoKeyboard(l, t.photoWindow(user), t.photoRadius(user)))
 
 	case "back":
 		t.editMessage(ctx, cq, t.settingsText(user), t.settingsKeyboard(user))

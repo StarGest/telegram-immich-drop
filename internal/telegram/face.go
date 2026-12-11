@@ -45,6 +45,7 @@ const (
 	faceModeDup
 	faceModeName
 	faceModeConfirm
+	faceModeHide
 )
 
 const (
@@ -310,7 +311,15 @@ func (t *Bot) faceCardCallback(ctx context.Context, s *faceSession, action, arg 
 	case "nmc":
 		t.faceCaption(ctx, s)
 	case "hd":
-		t.faceSetHidden(ctx, s, true, answer)
+		t.faceAskHide(ctx, s)
+	case "hdy":
+		if s.mode == faceModeHide {
+			t.faceSetHidden(ctx, s, true, answer)
+		}
+	case "hdn":
+		if s.mode == faceModeHide {
+			t.faceCaption(ctx, s)
+		}
 	case "uh":
 		t.faceSetHidden(ctx, s, false, answer)
 	case "dm", "dk", "dc":

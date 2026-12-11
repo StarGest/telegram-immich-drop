@@ -78,9 +78,15 @@ func forwardInfo(origin *models.MessageOrigin) (senderID *int64, senderName stri
 }
 
 func (t *Bot) resolveGeo(ctx context.Context, scope resolveScope, target int64) geoResult {
-	// a conflicting track stops the search too: a neighbour upload may carry the same spoofed point
-	if geo, ok := t.trackerGeo(ctx, scope, target); ok {
-		return geo
+	// the closest in time wins between the tracker and the photos in immich; a conflicting
+	// track drops out, a neighbour upload may carry the same spoofed point
+	tr, trOK := t.trackerGeo(ctx, scope, target)
+	conflict := trOK && tr.Kind == geoKindConflict
+	if im, ok := t.immichGeo(ctx, scope, target); ok && (!trOK || conflict || absInt(im.Diff) < absInt(tr.Diff)) {
+		return im
+	}
+	if trOK {
+		return tr
 	}
 
 	_, wideDur := t.geoWindows(ctx, scope.uploaderID)
@@ -296,6 +302,9 @@ const (
 	geoKindTracker  = "tracker"
 	geoKindNeighbor = "neighbor"
 	geoKindConflict = "conflict"
+	geoKindImmich   = "immich"
+	geoKindDup      = "duplicate"
+	geoKindAsImmich = "as_immich"
 	geoKindManual   = "manual"
 )
 
@@ -303,6 +312,7 @@ const (
 const (
 	rootExif           = "exif"
 	rootManualLocation = "manual_location"
+	rootDup            = "duplicate"
 	rootManualAddress  = "manual_address:"
 )
 
@@ -319,6 +329,12 @@ func geoSourceText(l *i18n.Locale, b db.Batch) string {
 		return l.T(key, locationLabel(l, b.GeoRoot), humanDiff(l, b.GeoDiff, 0))
 	case geoKindNeighbor:
 		return geoChainLabel(l, b.GeoSender, b.GeoDiff, parseGeoChain(b.GeoChain), geoRootText(l, b.GeoRoot))
+	case geoKindImmich:
+		return l.T("meta.immich_source", humanDiff(l, b.GeoDiff, 0))
+	case geoKindAsImmich:
+		return l.T("meta.as_immich_source")
+	case geoKindDup:
+		return l.T("meta.dup_source")
 	case geoKindConflict:
 		return l.T("meta.track_conflict")
 	case geoKindManual:
@@ -335,6 +351,10 @@ func geoRootText(l *i18n.Locale, root string) string {
 	switch root {
 	case rootExif:
 		return l.T("meta.exif_file_root")
+	case rootImmich:
+		return l.T("meta.immich_root")
+	case rootDup:
+		return l.T("meta.dup_root")
 	case rootManualLocation:
 		return l.T("handlers.geo_origin_manual_location")
 	case "":

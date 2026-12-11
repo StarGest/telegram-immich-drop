@@ -614,6 +614,23 @@ func (t *Bot) faceSetCover(ctx context.Context, s *faceSession, answer *string) 
 	t.faceCaption(ctx, s)
 }
 
+func (t *Bot) faceAskHide(ctx context.Context, s *faceSession) {
+	l := s.l
+	name := s.card.p.Name
+	if name == "" {
+		name = l.T("face.hide_unnamed")
+	}
+	s.mode = faceModeHide
+	t.faceRender(ctx, s, faceScreen{
+		text: l.T("face.confirm_hide", esc(truncateRunes(name, 40))),
+		kb: kb(
+			btn(l.T("face.btn_confirm_hide"), s.cbg("hdy")),
+			btn(l.T("face.btn_cancel"), s.cbg("hdn")),
+		),
+		keep: true,
+	})
+}
+
 func (t *Bot) faceSetHidden(ctx context.Context, s *faceSession, hide bool, answer *string) {
 	card := s.card
 	p, err := s.c.UpdatePerson(ctx, card.p.ID, immich.PersonPatch{IsHidden: &hide})

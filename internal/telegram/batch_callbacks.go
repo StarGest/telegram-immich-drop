@@ -66,6 +66,14 @@ func (t *Bot) handleBatchCallback(ctx context.Context, cq *models.CallbackQuery,
 		t.deleteBatch(ctx, cq, user, batch)
 	case action == "delno", action == "cancel":
 		t.clearPendingAndEdit(ctx, cq, user, batch)
+	case action == "regeo":
+		t.startRegeo(user, batch, answer)
+	case strings.HasPrefix(action, "rg:"):
+		t.pickRegeo(ctx, user, batch, strings.TrimPrefix(action, "rg:"))
+	case strings.HasPrefix(action, "repl:"):
+		t.answerReplace(ctx, cq, l, batch, strings.TrimPrefix(action, "repl:"), true, answer)
+	case strings.HasPrefix(action, "repn:"):
+		t.answerReplace(ctx, cq, l, batch, strings.TrimPrefix(action, "repn:"), false, answer)
 	case action == "restore":
 		t.restoreBatch(ctx, cq, user, batch)
 	}
@@ -292,6 +300,8 @@ func (t *Bot) askDelete(ctx context.Context, l *i18n.Locale, cq *models.Callback
 
 func (t *Bot) deleteBatch(ctx context.Context, cq *models.CallbackQuery, user db.User, batch db.Batch) {
 	l := t.loc(user)
+	t.dropReplaces(batch.BatchID)
+	t.cancelGeoSearch(batch.BatchID)
 	apiKey, err := t.userAPIKey(user)
 	if err != nil {
 		t.editMessage(ctx, cq, l.T("bcb.connect_immich"), nil)

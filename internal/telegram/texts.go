@@ -105,7 +105,7 @@ func (t *Bot) settingsText(user db.User) string {
 	b.WriteString(l.T("texts.map_line", esc(maps.Label(l, user.MapProvider))))
 	b.WriteString(periodAlbumLine(l, user, time.Now()))
 
-	b.WriteString(l.T("texts.geo_sources", windowLabel(l, t.trackerWindow(user)), t.geoWindow(user)))
+	b.WriteString(l.T("texts.geo_sources", windowLabel(l, t.trackerWindow(user)), windowLabel(l, t.photoWindow(user)), t.geoWindow(user)))
 	b.WriteString(l.T("texts.tracker_link", esc(trackerURL)))
 	b.WriteString(l.T("texts.tracker_hint"))
 	return b.String()
@@ -157,6 +157,7 @@ func (t *Bot) settingsKeyboard(user db.User) *models.InlineKeyboardMarkup {
 		{{Text: l.T("texts.btn_rotate"), CallbackData: "set:rotate"}},
 		{{Text: l.T("texts.btn_search_limit", searchLimitOf(user)), CallbackData: "set:search"}},
 		{{Text: l.T("texts.btn_tracker_window", windowLabel(l, t.trackerWindow(user))), CallbackData: "set:tracker"}},
+		{{Text: l.T("texts.btn_photo_geo", windowLabel(l, t.photoWindow(user)), radiusLabel(l, t.photoRadius(user))), CallbackData: "set:photo"}},
 		{{Text: l.T("texts.btn_geo_window", t.geoWindow(user)), CallbackData: "set:geo"}},
 		{{Text: l.T("texts.btn_albums"), CallbackData: "am:list:0"}},
 		{{Text: l.T("texts.btn_period_album"), CallbackData: "set:period"}},

@@ -195,13 +195,13 @@ func (t *Bot) uploadOne(ctx context.Context, l *i18n.Locale, msg *models.Message
 	if msg != nil && (item.LocalPath == "" || created) {
 		t.reloadBatchMeta(ctx, batch)
 		var resolved *resolvedMeta
-		if created || batch.Lat == nil || batch.DateSource == "message" {
+		if created || batch.Lat == nil || batch.DateSource == "message" || batch.DateSource == dateAsImmich {
 			r := t.resolveMetadata(ctx, *batch, msg, exifMeta)
 			resolved = &r
 		}
 		// only date, geo and caption belong to the upload, the rest may change from buttons meanwhile
 		if fresh, ok := t.updateBatch(ctx, batch.BatchID, func(b *db.Batch) bool {
-			if resolved != nil && (created || b.Lat == nil || b.DateSource == "message") {
+			if resolved != nil && (created || b.Lat == nil || b.DateSource == "message" || b.DateSource == dateAsImmich) {
 				applyResolved(b, *resolved)
 			}
 			if msg.Caption != "" && b.SuggestedCaption == nil {
@@ -289,7 +289,9 @@ func (t *Bot) uploadOne(ctx context.Context, l *i18n.Locale, msg *models.Message
 
 	t.registerLiveAsset(batch.TgID, item.FileName, item.Kind, assetID)
 
-	if !result.Duplicate {
+	if result.Duplicate {
+		t.adoptDuplicate(ctx, apiKey, batch, assetID, exifMeta)
+	} else {
 		t.syncNewAsset(ctx, apiKey, batch, assetID, ownGPS, ownDate)
 	}
 
@@ -345,6 +347,7 @@ func (t *Bot) reloadBatchMeta(ctx context.Context, batch *db.Batch) {
 	batch.AlbumName = fresh.AlbumName
 	batch.ManualDateOverride = fresh.ManualDateOverride
 	batch.ManualGeoOverride = fresh.ManualGeoOverride
+	batch.GeoConfirmed = fresh.GeoConfirmed
 }
 
 func batchMetaEqual(a, b db.Batch) bool {
@@ -422,6 +425,8 @@ func (t *Bot) finishFile(ctx context.Context, l *i18n.Locale, batch *db.Batch) {
 	if err := t.db.RefreshCounters(ctx, batch.BatchID); err != nil {
 		t.logger.Warn("refresh counters failed", "batch_id", batch.BatchID, "err", err)
 	}
+
+	t.showImmichValues(ctx, batch)
 
 	hasAssets, hasErr := t.db.HasSuccessfulAssets(ctx, batch.BatchID)
 	fresh, ok := t.updateBatch(ctx, batch.BatchID, func(b *db.Batch) bool {
@@ -557,13 +562,14 @@ func (t *Bot) sendChatAction(ctx context.Context, chatID any, kind string) {
 }
 
 func applyResolved(batch *db.Batch, resolved resolvedMeta) {
-	if !batch.ManualDateOverride {
+	if !batch.ManualDateOverride && (batch.DateSource != dateDup || resolved.DateSource == "exif") {
 		batch.TargetTimestamp = resolved.TargetTimestamp
 		batch.Timezone = resolved.Timezone
 		batch.DateSource = resolved.DateSource
 		batch.NaiveExifLocal = resolved.NaiveExifLocal
 	}
-	if !batch.ManualGeoOverride {
+	// a duplicate edited in immich holds the place until a file brings its own exif
+	if !batch.ManualGeoOverride && !batch.GeoConfirmed && (batch.GeoKind != geoKindDup || resolved.GeoKind == geoKindExif) {
 		batch.Lat = resolved.Lat
 		batch.Lon = resolved.Lon
 		batch.GeoChain = resolved.GeoChain

@@ -53,6 +53,8 @@ type Config struct {
 
 	TrackerMatchWindow     time.Duration
 	BatchGeoFallbackWindow time.Duration
+	ImmichGeoWindow        time.Duration
+	GeoClusterRadius       int
 	BatchWindow            time.Duration
 	LocationRetention      time.Duration
 	LocationMaxAccuracy    float64
@@ -130,6 +132,14 @@ func Load() (*Config, error) {
 	cfg.TrackerMatchWindow, err = minutesEnv("TRACKER_MATCH_WINDOW_MINUTES", 120)
 	if err != nil {
 		add("TRACKER_MATCH_WINDOW_MINUTES: %v", err)
+	}
+	cfg.ImmichGeoWindow, err = minutesEnv("IMMICH_GEO_WINDOW_MINUTES", 120)
+	if err != nil {
+		add("IMMICH_GEO_WINDOW_MINUTES: %v", err)
+	}
+	cfg.GeoClusterRadius, err = intEnv("GEO_CLUSTER_RADIUS_METERS", 2000)
+	if err != nil || cfg.GeoClusterRadius <= 0 {
+		add("GEO_CLUSTER_RADIUS_METERS: must be a positive integer")
 	}
 	cfg.BatchGeoFallbackWindow, err = hoursEnv("BATCH_GEO_FALLBACK_WINDOW_HOURS", 12)
 	if err != nil {

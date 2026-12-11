@@ -62,12 +62,16 @@ func (t *Bot) applyDateInput(ctx context.Context, msg *models.Message, user db.U
 		return
 	}
 
-	if err := t.applyDate(ctx, user, batch, parsed); err != nil {
+	err := t.applyDate(ctx, user, batch, parsed, false)
+	if err != nil && !errors.Is(err, errReplaceAsked) {
 		t.sendText(ctx, msg.Chat.ID, l.T("binput.connect_immich"))
 		return
 	}
 
 	t.finishInput(ctx, msg, user, batch)
+	if err == nil {
+		t.autoRegeo(user, batch.BatchID)
+	}
 }
 
 func (t *Bot) applyGeoText(ctx context.Context, msg *models.Message, user db.User, batch db.Batch, _ db.PendingInput) {
@@ -265,14 +269,27 @@ func (t *Bot) deleteInputMessage(ctx context.Context, msg *models.Message) {
 }
 
 func (t *Bot) applyGeoCoordinates(ctx context.Context, chatID any, user db.User, batch db.Batch, lat, lon float64, root string) {
+	t.setGeoCoordinates(ctx, chatID, user, batch, lat, lon, root, false)
+}
+
+func (t *Bot) setGeoCoordinates(ctx context.Context, chatID any, user db.User, batch db.Batch, lat, lon float64, root string, force bool) {
 	l := t.loc(user)
 	apiKey, err := t.userAPIKey(user)
 	if err != nil {
 		t.sendText(ctx, chatID, l.T("binput.connect_immich"))
 		return
 	}
+	client := t.immich.WithKey(apiKey)
+
+	set := t.manualSet(ctx, client, batch.BatchID, fieldGeo, true)
+	if !force && t.askReplace(ctx, l, batch, fieldGeo, set, func(ctx context.Context) {
+		t.setGeoCoordinates(ctx, chatID, user, batch, lat, lon, root, true)
+	}) {
+		return
+	}
 
 	tzName, _ := t.tz.Resolve(lat, lon, time.Unix(batch.TargetTimestamp, 0))
+	before := batch.TargetTimestamp
 
 	fresh, ok := t.updateBatch(ctx, batch.BatchID, func(b *db.Batch) bool {
 		b.Lat = &lat
@@ -300,18 +317,11 @@ func (t *Bot) applyGeoCoordinates(ctx context.Context, chatID any, user db.User,
 	}
 	batch = fresh
 
-	if loc := loadZone(batch.Timezone); loc != nil {
-		when := time.Unix(batch.TargetTimestamp, 0).In(loc)
-		ids, _ := t.db.AssetIDs(ctx, batch.BatchID)
-		if len(ids) > 0 {
-			if err := t.immich.WithKey(apiKey).UpdateAssets(ctx, immich.AssetPatch{
-				IDs:              ids,
-				Latitude:         &lat,
-				Longitude:        &lon,
-				DateTimeOriginal: &when,
-			}); err != nil {
-				t.logger.Warn("update geo failed", "batch_id", batch.BatchID, "err", err)
-			}
+	t.writeSet(ctx, client, batch.BatchID, set, force, immich.AssetPatch{Latitude: &lat, Longitude: &lon})
+	if batch.TargetTimestamp != before {
+		if loc := loadZone(batch.Timezone); loc != nil {
+			when := time.Unix(batch.TargetTimestamp, 0).In(loc)
+			t.writeSet(ctx, client, batch.BatchID, t.manualSet(ctx, client, batch.BatchID, fieldDate, true), false, immich.AssetPatch{DateTimeOriginal: &when})
 		}
 	}
 

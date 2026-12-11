@@ -2,7 +2,7 @@
 
 # Immich Telegram bot
 
-A Telegram bot for easy media upload to Immich. Just send or forward it a photo, video or archive, and the file is saved to your library with the original capture date, caption and location. If the file has no GPS tags, the bot takes coordinates from your tracker or takes the location from a previous upload close in capture time.
+A Telegram bot for easy media upload to Immich. Just send or forward it a photo, video or archive, and the file is saved to your library with the original capture date, caption and location. If the file has no GPS tags, the bot takes coordinates from your tracker, from photos already in Immich or from a previous upload close in capture time.
 
 The bot runs through a local Telegram Bot API server, so it accepts files up to 2 GB. Files over 2 GB are not downloaded and the bot says so in the chat.
 
@@ -12,9 +12,10 @@ The bot runs through a local Telegram Bot API server, so it accepts files up to 
 - Archives zip, rar, 7z and tar (including gz, bz2, xz).
 - iPhone Live Photos and file pairs with the same name are linked in Immich into one live photo.
 - Capture date is read from EXIF, video metadata and the file name. The bot calculates the time zone from GPS coordinates.
-- Location is detected from GPS tags in the file, tracker data, a Telegram live location or a snapshot close in time. GPS spoofing check.
+- Location is detected from GPS tags in the file, tracker data, photos in Immich, a Telegram live location or a snapshot close in time. GPS spoofing check. The card has a button to find the place again.
+- Files that are already in Immich keep their date and location. The card shows how many there are.
 - Albums: adding to your own and shared albums, a quick repeat of the last choice and auto-upload to a chosen album for a set period (for example, for the duration of a trip). From the bot you can also create, rename and delete albums, manage members, set up public links with short addresses and get notifications about invitations.
-- Tagging people from Immich. It lets you name face clusters, set a birth date, pick the main photo, hide extra profiles and merge duplicates.
+- Tagging people from Immich. It lets you name face clusters, set a birth date, pick the main photo, hide extra profiles (the bot asks for confirmation) and merge duplicates.
 - Every user has an own Immich API key (stored encrypted), so files go to the sender's library. A separate personal link is issued for the GPS tracker.
 - Smart search over your Immich library: through `/search` or by typing `@bot` in any chat.
 - Localization. English and Russian are available out of the box.
@@ -168,7 +169,20 @@ After 10 wrong keys in a row the bot blocks the user for 12 hours.
 
 ## Location and trackers
 
-The bot determines coordinates in a strict order: GPS tags from the file itself, the tracker of the forward author, your personal tracker or a snapshot with a location close in time. All incoming points go through a GPS spoofing check.
+The bot determines coordinates in a strict order:
+
+1. GPS tags from the file itself.
+2. A location you edited in Immich for the same file, when you send it again.
+3. Tracker (the forward author's or your own) and photos in Immich. The source whose point is closer in time wins.
+4. A neighbouring upload with a location.
+
+All incoming tracker points go through a GPS spoofing check.
+
+For photos in Immich the bot starts with a 15 minute window and widens it in 15 minute steps up to the limit from `/settings` (30 min - 6 h, default 120 min). If the window has several points, the biggest group within the radius from `/settings` (500 m - 10 km, default 2 km) wins. Only locations from the file's EXIF or set by a person count, the bot's own guesses are skipped. This needs the `asset.read` key permission.
+
+The bot does not change the date and location of files that were already in Immich. The upload card shows how many there are.
+
+The card button "Find the place again" repeats the search for the current date. After a manual date change the search runs by itself. If the result differs from the current place, the bot shows options to choose from.
 
 Points are accepted from Traccar Client, OwnTracks and a Telegram live location. Step-by-step setup for each: [doc/trackers.md](doc/trackers.md). Place addresses through Nominatim: [doc/configuration.md](doc/configuration.md#nominatim).
 

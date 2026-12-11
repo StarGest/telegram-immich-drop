@@ -37,6 +37,9 @@ type User struct {
 
 	TrackerWindowMinutes int
 
+	ImmichGeoWindowMinutes int
+	GeoClusterRadiusM      int
+
 	// empty means BOT_LANG
 	Lang string
 
@@ -94,6 +97,7 @@ func (d *DB) User(ctx context.Context, tgID int64) (User, bool, error) {
 
 		        period_album_id, period_album_name, period_album_until,
 		        search_limit, geo_window_hours, tracker_window_minutes, lang,
+		        immich_geo_window_minutes, geo_cluster_radius_m,
 		        immich_user_id, album_ctx, link_ctx, notify_since
 		   FROM users WHERE tg_id = ?`,
 		tgID,
@@ -104,6 +108,7 @@ func (d *DB) User(ctx context.Context, tgID int64) (User, bool, error) {
 
 		&u.PeriodAlbumID, &u.PeriodAlbumName, &u.PeriodAlbumUntil, &u.SearchLimit,
 		&u.GeoWindowHours, &u.TrackerWindowMinutes, &u.Lang,
+		&u.ImmichGeoWindowMinutes, &u.GeoClusterRadiusM,
 		&u.ImmichUserID, &u.AlbumCtx, &u.LinkCtx, &u.NotifySince)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -124,6 +129,7 @@ func (d *DB) ListUsers(ctx context.Context) ([]User, error) {
 
 		        period_album_id, period_album_name, period_album_until,
 		        search_limit, geo_window_hours, tracker_window_minutes, lang,
+		        immich_geo_window_minutes, geo_cluster_radius_m,
 		        immich_user_id, album_ctx, link_ctx, notify_since
 		   FROM users ORDER BY created_at`,
 	)
@@ -142,6 +148,7 @@ func (d *DB) ListUsers(ctx context.Context) ([]User, error) {
 
 			&u.PeriodAlbumID, &u.PeriodAlbumName, &u.PeriodAlbumUntil, &u.SearchLimit,
 			&u.GeoWindowHours, &u.TrackerWindowMinutes, &u.Lang,
+			&u.ImmichGeoWindowMinutes, &u.GeoClusterRadiusM,
 			&u.ImmichUserID, &u.AlbumCtx, &u.LinkCtx, &u.NotifySince); err != nil {
 			return nil, fmt.Errorf("db: scan user: %w", err)
 		}
@@ -379,6 +386,24 @@ func (d *DB) SetTrackerWindowMinutes(ctx context.Context, tgID int64, minutes in
 		`UPDATE users SET tracker_window_minutes = ? WHERE tg_id = ?`, minutes, tgID)
 	if err != nil {
 		return fmt.Errorf("db: set tracker window: %w", err)
+	}
+	return nil
+}
+
+func (d *DB) SetImmichGeoWindowMinutes(ctx context.Context, tgID int64, minutes int) error {
+	_, err := d.ExecContext(ctx,
+		`UPDATE users SET immich_geo_window_minutes = ? WHERE tg_id = ?`, minutes, tgID)
+	if err != nil {
+		return fmt.Errorf("db: set immich geo window: %w", err)
+	}
+	return nil
+}
+
+func (d *DB) SetGeoClusterRadius(ctx context.Context, tgID int64, meters int) error {
+	_, err := d.ExecContext(ctx,
+		`UPDATE users SET geo_cluster_radius_m = ? WHERE tg_id = ?`, meters, tgID)
+	if err != nil {
+		return fmt.Errorf("db: set geo cluster radius: %w", err)
 	}
 	return nil
 }

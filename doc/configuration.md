@@ -12,6 +12,8 @@ Required variables are described in the [README](../README.md#required-variables
 | `HTTP_PORT` | `8080` | Host port for `docker-compose.yml`. |
 | `DB_PATH` | `/data/bot.db` | Path to the SQLite database file. |
 | `TRACKER_MATCH_WINDOW_MINUTES` | `120` | Maximum time difference between a snapshot and a tracker point in minutes. |
+| `IMMICH_GEO_WINDOW_MINUTES` | `120` | Maximum time difference between a file and a photo in Immich in minutes. The search starts at 15 minutes and widens in 15 minute steps up to this value. Changed in `/settings` (30 min - 6 h). |
+| `GEO_CLUSTER_RADIUS_METERS` | `2000` | Radius in metres within which points of Immich photos count as one place (positive integer). Changed in `/settings` (500 m - 10 km). |
 | `BATCH_GEO_FALLBACK_WINDOW_HOURS` | `12` | Maximum interval to a neighbouring upload with a location in hours. |
 | `BATCH_WINDOW_SECONDS` | `300` | Wait time for the other files of an album or archive for one card. |
 | `LOCATION_RETENTION_DAYS` | `90` | Tracker point retention in days. Older records are deleted. |

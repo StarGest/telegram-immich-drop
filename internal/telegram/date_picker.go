@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -12,21 +13,24 @@ import (
 	"github.com/StarGest/telegram-immich-drop/internal/immich"
 )
 
-func (t *Bot) applyDate(ctx context.Context, user db.User, batch db.Batch, parsed time.Time) error {
+func (t *Bot) applyDate(ctx context.Context, user db.User, batch db.Batch, parsed time.Time, force bool) error {
 	apiKey, err := t.userAPIKey(user)
 	if err != nil {
 		return err
 	}
+	client := t.immich.WithKey(apiKey)
 
-	ids, _ := t.db.AssetIDs(ctx, batch.BatchID)
-	if len(ids) > 0 {
-		if err := t.immich.WithKey(apiKey).UpdateAssets(ctx, immich.AssetPatch{
-			IDs:              ids,
-			DateTimeOriginal: &parsed,
-		}); err != nil {
-			t.logger.Warn("update date failed", "batch_id", batch.BatchID, "err", err)
+	set := t.manualSet(ctx, client, batch.BatchID, fieldDate, true)
+	if !force && t.askReplace(ctx, t.loc(user), batch, fieldDate, set, func(ctx context.Context) {
+		if err := t.applyDate(ctx, user, batch, parsed, true); err == nil {
+			t.redrawCard(ctx, batch.BatchID)
+			t.autoRegeo(user, batch.BatchID)
 		}
+	}) {
+		return errReplaceAsked
 	}
+
+	t.writeSet(ctx, client, batch.BatchID, set, force, immich.AssetPatch{DateTimeOriginal: &parsed})
 
 	t.updateBatch(ctx, batch.BatchID, func(b *db.Batch) bool {
 		b.TargetTimestamp = parsed.Unix()
@@ -131,7 +135,8 @@ func (t *Bot) applyDateChoice(ctx context.Context, cq *models.CallbackQuery, use
 		return
 	}
 
-	if err := t.applyDate(ctx, user, batch, parsed); err != nil {
+	err = t.applyDate(ctx, user, batch, parsed, false)
+	if err != nil && !errors.Is(err, errReplaceAsked) {
 		t.editMessage(ctx, cq, l.T("datepicker.connect_immich"), nil)
 		return
 	}
@@ -140,6 +145,9 @@ func (t *Bot) applyDateChoice(ctx context.Context, cq *models.CallbackQuery, use
 		batch = fresh
 	}
 	t.editCard(ctx, batch)
+	if err == nil {
+		t.autoRegeo(user, batch.BatchID)
+	}
 }
 
 func humanDate(l *i18n.Locale, date string, loc *time.Location) string {

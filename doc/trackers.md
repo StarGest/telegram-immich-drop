@@ -2,7 +2,7 @@
 
 # Trackers
 
-The bot determines coordinates from tracker data (Traccar, OwnTracks) or a Telegram location. The upload card always shows the source of the coordinates. If there is no suitable point close in time, the bot substitutes a location tag from a neighbouring upload or marks coordinates set manually.
+The bot determines coordinates from tracker data (Traccar, OwnTracks) or a Telegram location. The upload card always shows the source of the coordinates. If there is no suitable point close in time, the bot looks at photos already in Immich, then substitutes a location tag from a neighbouring upload or marks coordinates set manually.
 
 The personal tracker link can be copied in `/settings`. It must be reachable from outside over HTTPS (more in [reverse-proxy.md](reverse-proxy.md)). When the link is reissued, the old address stops working at once, so it must be updated in the app settings.
 
