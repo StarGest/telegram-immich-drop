@@ -1,381 +1,262 @@
-[🇬🇧 English](README.md) | [🇷🇺 Русский](README.ru.md)
+[English](README.md) | [Русский](README.ru.md)
 
 # Immich Telegram bot
 
-Self-hosted Telegram bot for Immich. Send it a photo or video and it lands in Immich with the capture date, GPS coordinates and description set. Coordinates come from your Traccar Client or OwnTracks history, or from neighbouring uploads. Live Photo, albums and shared links work too.
+A Telegram bot for easy media upload to Immich. Just send or forward it a photo, video or archive, and the file is saved to your library with the original capture date, caption and location. If the file has no GPS tags, the bot takes coordinates from your tracker or takes the location from a previous upload close in capture time.
 
-The bot talks to a local Telegram Bot API server, so files up to 2 GB work. That is a hard Telegram limit. A bigger file is not downloaded and the bot says so in the chat.
+The bot runs through a local Telegram Bot API server, so it accepts files up to 2 GB. Files over 2 GB are not downloaded and the bot says so in the chat.
 
 | Upload card | Album | Public link | Settings |
 |---|---|---|---|
 | <img src="doc/screenshots/en-upload-result-card.jpg" width="200"> | <img src="doc/screenshots/en-album.jpg" width="200"> | <img src="doc/screenshots/en-share-link.jpg" width="200"> | <img src="doc/screenshots/en-bot-settings.jpg" width="200"> |
 
-## What it does
+## Features
 
-### Files
+- Photos, videos, video notes, GIFs, documents and forwarded messages. Formats: JPG, PNG, HEIC/HEIF, AVIF, WebP, TIFF, RAW (DNG, CR2, CR3, NEF, ARW and others), MOV, MP4, MKV, WebM, AVI, 3GP.
+- Archives zip, rar, 7z and tar (including gz, bz2, xz).
+- iPhone Live Photos and file pairs with the same name are linked in Immich into one live photo.
+- Capture date is read from EXIF, video metadata and the file name. The bot calculates the time zone from GPS coordinates.
+- Location is detected from GPS tags in the file, tracker data, a Telegram live location or a snapshot close in time. GPS spoofing check.
+- Albums: adding to your own and shared albums, a quick repeat of the last choice and auto-upload to a chosen album for a set period (for example, for the duration of a trip). From the bot you can also create, rename and delete albums, manage members, set up public links with short addresses and get notifications about invitations.
+- Tagging people from Immich. It lets you name face clusters, set a birth date, pick the main photo, hide extra profiles and merge duplicates.
+- Every user has an own Immich API key (stored encrypted), so files go to the sender's library. A separate personal link is issued for the GPS tracker.
+- Smart search over your Immich library: through `/search` or by typing `@bot` in any chat.
+- Localization. English and Russian are available out of the box.
 
-- Photos, videos, video notes (circles), GIFs and documents. Forwarded messages work too.
-- Formats: JPG, PNG, HEIC/HEIF, AVIF, WebP, GIF, TIFF, RAW (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and others), MOV, MP4, MKV, WebM, AVI, 3GP.
-- Archives zip, rar, 7z and tar (with gz, bz2, xz) are unpacked on the server. Media files from nested folders go to Immich, the rest is skipped. The card shows unpacking progress.
-- Files up to 2 GB through the local Bot API server.
-- Duplicates are not uploaded twice. Immich checks the checksum, the card shows how many files were already there.
-- A failed file gets a retry button on the card.
 
-### Live Photo
+## Quick start
 
-- An iPhone Live Photo sent through Telegram arrives as a photo plus a short video. The bot uploads both and links them in Immich, so you get one Live Photo with motion.
-- The same works for a pair of files with one name, for example `IMG_1234.HEIC` and `IMG_1234.MOV`. They can come in one message, in one archive or in separate messages within 15 minutes.
+### What you need
 
-### Albums and descriptions
+- Docker and Docker Compose v2 on amd64 or arm64.
+- An Immich 3.x server with network access from the bot container.
+- Go 1.26 if you build the image from source.
 
-- All files of one Telegram album message go into one card. Date, location, album and description apply to the whole batch.
-- The album button lists your albums and albums shared with you, page by page. You can create a new album right there or remove the files from an album.
-- The album picker has an "Add to <album>" button for the album you used last. It stays for 24 hours.
-- Period album: pick an album and a time (from 1 hour to a month), and every upload in that time goes there by itself. Handy for a trip.
-- The description button sets one text for all files of the batch, Immich searches by it. On the same screen the last text can be applied again with one tap, or the description cleared.
-- With `IMMICH_PUBLIC_URL` set, the card links to the album in Immich.
+### Tokens
 
-### Album management
+1. `BOT_TOKEN`: from [@BotFather](https://t.me/BotFather), command `/newbot`.
+2. `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`: get them at [my.telegram.org](https://my.telegram.org) under API development tools.
 
-The `/albums` command or the button in `/settings`. When a card has an album, the "⚙️ Album" button opens it directly.
+### docker-compose.yml
 
-- Create an album with a name and description, rename it, change or remove the description.
-- Delete an album after a confirmation. The files stay in the library. If the album was the period album or the last album, the bot drops it from there.
-- Members: add an Immich user (the list shows names only), change the role, remove. A new member gets the viewer role.
-- Public links. A new link works for 30 days, metadata and download are on, upload is off. Expiry, password, description and the three flags are changed with buttons.
-- A link gets a short address right away, like `/s/otpusk-2026-k3f9`: the transliterated album name plus a random tail. You can set your own or remove it, then the link is `/share/<key>`.
-- The full link address comes from `IMMICH_PUBLIC_URL`, without it from the external domain in the Immich server settings. With neither, the bot shows only the key.
-- Only the owner can change an album. Albums shared with you are shown read only.
-- When someone adds you to an album (in the bot or in the Immich web), the bot tells you in the chat. It reads Immich notifications every 2 minutes and does not mark them as read. Notifications from before the bot was connected are not sent.
+```yaml
+services:
+  telegram-bot-api:
+    image: aiogram/telegram-bot-api:latest
+    restart: unless-stopped
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH}
+      # local mode lifts the 20 MB cap
+      TELEGRAM_LOCAL: "1"
+      TELEGRAM_WORK_DIR: /var/lib/telegram-bot-api
+      TELEGRAM_TEMP_DIR: /tmp/telegram-bot-api
+    volumes:
+      - tg_bot_api_data:/var/lib/telegram-bot-api
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8081 || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
 
-### Date and time zone
+  telegram-immich-drop:
+    image: ghcr.io/stargest/telegram-immich-drop:${BOT_VERSION:-latest}
+    container_name: telegram-immich-drop
+    restart: unless-stopped
+    # telegram-bot-api writes files as 101:101, the bot must read them under the same uid
+    user: "${BOT_UID:-101}:${BOT_GID:-101}"
+    env_file: .env
+    depends_on:
+      telegram-bot-api:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    volumes:
+      # shared volume with telegram-bot-api
+      - tg_bot_api_data:/var/lib/telegram-bot-api
+      - ./data:/data
+    networks:
+      - default
+      - immich
 
-- Date comes from EXIF (with the offset if present), video metadata, the file name (`20240512_143000`) or the time of the original message for forwards.
-- A photo sent without compression keeps its EXIF. A compressed one loses it, then the bot uses the message time and marks the place as approximate.
-- The time zone is found offline from the coordinates (`tzf`), so the date in Immich matches local time at the place.
-- The date button opens a picker by day, hour and minute, or takes typed text.
+networks:
+  immich:
+    external: true
+    name: immich_default
 
-### Location
-
-- Order: GPS from the file, the sender's tracker for forwards, your tracker, a neighbouring upload with a location.
-- Trackers: Traccar Client, OwnTracks, a Telegram location or live location.
-- Time windows for the tracker and for neighbouring uploads are set per user in `/settings`.
-- GPS spoofing check. The bot looks at all tracker points before and after the capture time. If getting from one to another needs more than `TRACKER_MAX_SPEED_KMH`, the track is contradictory: the bot sets no location and says so on the card. No geo is better than a point 30 km off. In `/gpx` such a track is split into segments at the jumps.
-- The location button takes a Telegram point or an address. When the full address finds nothing, the bot tries parts of it and offers options.
-- The card shows the place name, where the coordinates came from and a link to OpenStreetMap, Google Maps or Yandex Maps.
-
-### People
-
-The `/face` command works in one message that the bot edits in place.
-
-- Menu with stats: people found, named, waiting for a name, hidden.
-- Queue: unnamed people one after another, with a skip button.
-- Catalogs of named and hidden people, page by page. Type part of a name to search. The search forgives typos, letter case and a wrong keyboard layout.
-- The queue and the hidden list come in random order. People you have not seen yet go first, so after a restart you do not flip through the same faces again.
-- Person card: face crops in a grid of 4 or 6, or one at a time. Photos are shuffled, so one day of shots does not fill the first pages. The current cover has a yellow frame and a star. A star button under the grid sets the cover in one tap.
-- Name (text in the chat or a Telegram contact), birthday (buttons or typed as `DD.MM.YYYY`), hide, unhide, merge.
-- If a typed name already exists, the bot offers to merge or keep a separate profile.
-- Merge cannot be undone. The bot sends a collage first: on the left faces of the cluster that goes in, on the right the profile that stays. Then it asks once more before the merge.
-
-The session lives 20 minutes without actions and is kept in memory. After a bot restart send `/face` again. Covers set from the bot and the people you have seen are kept in the bot database. Immich does not tell which photo is the cover, so a cover set in the Immich web UI shows only as the first frame.
-
-### Users and other
-
-- Several users, each with their own Immich API key and tracker link. A file goes to the library of the user who sent it.
-- Access by one-time invite or by admin list. Immich keys are stored encrypted.
-- `/search` runs a smart search in Immich and returns previews.
-- Inline search: type `@bot query` in any chat and pick a photo or video from your library, see [Inline search](#inline-search).
-- Delete moves the files to the Immich trash, restore brings them back.
-- Interface languages come from JSON files, English and Russian ship with the bot. Each user picks a language in `/settings`.
-
-## Requirements
-
-- Docker and Docker Compose v2, amd64 or arm64
-- Immich reachable from the bot container. Tested only with Immich 3.4.1. Other versions may change the API, please report what breaks
-- Go 1.26 only for a local build
-
-## Tokens
-
-1. Bot token: ask [@BotFather](https://t.me/BotFather), `/newbot`.
-2. API ID and API hash: [my.telegram.org](https://my.telegram.org), API development tools. These belong to an app, not to the bot. The local Bot API server needs them.
-
-## Configuration
-
-```bash
-git clone https://github.com/StarGest/telegram-immich-drop.git
-cd telegram-immich-drop
-cp .env.example .env
+volumes:
+  tg_bot_api_data:
 ```
 
-Required:
+The bot joins the standard `immich_default` network of the Immich containers. If the network has another name, change it in `networks.immich.name`.
 
-| Variable | Meaning |
-|---|---|
-| `BOT_TOKEN` | token from BotFather |
-| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | from my.telegram.org |
-| `IMMICH_URL` | Immich address inside the docker network, for example `http://immich-server:2283` |
-| `PUBLIC_URL` | public HTTPS address of the bot HTTP server, for example `https://track.example.com`. The old name `TRACKER_BASE_URL` still works |
-| `ADMIN_IDS` | your Telegram ID, comma separated for several admins |
-| `ENCRYPTION_KEY` | 32 bytes in base64, encrypts the stored Immich keys |
+Port 8080 runs over HTTP. GPS trackers and Telegram inline links need HTTPS, so a reverse proxy is put in front of the bot (examples are in [doc/reverse-proxy.md](doc/reverse-proxy.md)). With Nginx or Caddy it is enough to route the traffic of the whole domain to this port.
 
-Optional:
+### .env
 
-| Variable | Meaning |
-|---|---|
-| `IMMICH_PUBLIC_URL` | external Immich address, used for the album link on the card and for public link addresses |
-| `TRACKER_MATCH_WINDOW_MINUTES` | how far from the capture time a tracker point may be, default 120 |
-| `BATCH_GEO_FALLBACK_WINDOW_HOURS` | how far a neighbouring upload may be, default 12 |
-| `BATCH_WINDOW_SECONDS` | how long a card waits for more files of an album or archive, default 300 |
-| `LOCATION_RETENTION_DAYS` | tracker points older than this are deleted, default 90 |
-| `LOCATION_MAX_ACCURACY_M` | points with worse accuracy are dropped, default 100 |
-| `TRACKER_MAX_SPEED_KMH` | spoofing check, see below, default 250, `0` turns it off |
-| `DEFAULT_TIMEZONE` | zone when there are no coordinates, default `Europe/Moscow` |
-| `DEFAULT_MAP` | map link for new users: `osm`, `google` or `yandex`, default `osm`. Users change it in `/settings` |
-| `GEOCODER` | `immich` or `nominatim` for address search, default `immich`. Nominatim returns names in the user's bot language, Immich in its own |
-| `NOMINATIM_URL`, `NOMINATIM_USER_AGENT` | Nominatim server and a user agent with your contact, the agent is required for `nominatim` |
-| `LOG_LEVEL` | `debug`, `info`, `warn` or `error`, default `info` |
-| `MAX_CONCURRENT_UPLOADS` | parallel uploads to Immich, default 2 |
-| `ALBUM_PAGE_SIZE` | albums per page in the picker, 1 to 50, default 20 |
-| `BOT_LANG` | language for users who did not pick one in `/settings`, default `en` |
-| `LOCALES_DIR` | directory with locale files, default `./locales` |
-| `DEBUG` | `true` turns on `/gpx`, default `false` |
-| `LISTEN_ADDR` | address the HTTP server listens on inside the container, default `:8080`. The old name `TRACKER_LISTEN_ADDR` still works |
-| `HTTP_PORT` | host port of the HTTP server, default 8080. The old name `TRACKER_PORT` still works |
-| `MEDIA_PUBLIC_URL` | public HTTPS address for `/m/` links (tiles and video), default `PUBLIC_URL`. Must start with `https://` |
-| `ORIGINAL_PUBLIC_URL` | public HTTPS address for `/o/` links (originals), default `MEDIA_PUBLIC_URL`. Must start with `https://` |
-| `MEDIA_SIGNING_SECRET` | base64, at least 32 bytes, signs media links. By default it is derived from `ENCRYPTION_KEY` |
-| `MEDIA_SIGNING_SECRET_OLD` | previous secret, set it for the time of a rotation. Links signed with it stay valid |
-| `MEDIA_LINK_TTL` | lifetime of tile and video links in seconds, default 600 |
-| `ORIGINAL_LINK_TTL` | lifetime of the "Original" button link in seconds, default 2592000 (30 days), `0` means no expiry |
-| `INLINE_PAGE_SIZE` | results per inline page, 1 to 50, default 20 |
-| `INLINE_MAX_RESULTS` | results per query in total, not less than `INLINE_PAGE_SIZE`, default 100 |
-| `INLINE_CACHE_TIME` | seconds Telegram may keep an inline answer, default 60. With `DEBUG=true` it is always 0 |
-| `INLINE_MIN_QUERY_LEN` | shorter queries get an empty answer, default 2 |
-| `INLINE_QUERY_TIMEOUT` | seconds to wait for Immich search, default 7 |
-| `INLINE_VIDEO_MAX_MB` | largest video sent as video, default 20 |
-| `TRUST_CF_HEADER` | `true` takes the client address for media rate limits from `cf-connecting-ip`, default `false`. Set it only when the host is behind Cloudflare |
-| `BOT_VERSION` | image tag from ghcr.io, default `latest` |
-| `BOT_UID`, `BOT_GID` | user of the bot container, default 101 (same as `telegram-bot-api`) |
+```ini
+BOT_TOKEN=123456:ABC...
+TELEGRAM_API_ID=1234567
+TELEGRAM_API_HASH=abcdef0123456789
 
-Generate the key:
+# Immich address from the bot container
+IMMICH_URL=http://immich-server:2283
 
-```bash
-openssl rand -base64 32
+# public HTTPS address of the bot
+PUBLIC_URL=https://track.example.com
+
+# your Telegram ID, several admins can be listed comma separated
+ADMIN_IDS=123456789
+
+# openssl rand -base64 32
+ENCRYPTION_KEY=
 ```
 
-The same command makes `MEDIA_SIGNING_SECRET`. The bot does not start when `MEDIA_LINK_TTL` is less than `INLINE_CACHE_TIME` + 120.
+Generate the key for `ENCRYPTION_KEY` with `openssl rand -base64 32` and put the result into `.env`. Other variables are optional.
 
-The compose file joins the external network `immich_default`. If your Immich project uses another network name, change it in `docker-compose.yml`.
-
-## Language
-
-Texts live in `locales/<lang>.json`, a flat `"key": "value"` file. They are read from disk at start and are not embedded in the binary.
-
-At start the bot reads every `*.json` in `LOCALES_DIR`. Each file goes over `en.json`, so a key missing from a translation falls back to English. If `en.json` or the `BOT_LANG` file is missing, or any file does not parse, the bot exits at start.
-
-Each user picks a language in `/settings`, there is one button per file in the directory. Until a user picks one, `BOT_LANG` applies. If the chosen file is removed later, the user falls back to `BOT_LANG`. The button label comes from the `lang.name` key in the file itself.
-
-To add a language, copy `en.json` to `de.json`, set `lang.name` to `Deutsch`, translate the values and restart the bot. `BOT_LANG=de` makes it the default. Keep placeholders (`%s`, `%d`, `%[1]s`) and HTML tags. Plural forms are separated with `|`: two forms for English (`file|files`), three for Russian.
-
-## Run
-
-The container runs as `BOT_UID:BOT_GID` (101:101), not as root. `telegram-bot-api` saves files as 101:101 with mode 750, so the bot must use the same ids. Give it ./data before the first start:
+### Run
 
 ```bash
 mkdir -p data && sudo chown -R 101:101 data
-```
-
-```bash
-docker compose pull
 docker compose up -d
 docker compose logs -f telegram-immich-drop
 ```
 
-The image comes from `ghcr.io/stargest/telegram-immich-drop`. `BOT_VERSION` in `.env` pins a release, for example `1.0.0`, the default is `latest`. To build from the source instead, run `docker compose up -d --build`.
+`telegram-bot-api` saves downloaded files from the user 101:101 with mode 750. The bot runs under the same uid and gid and reads files from the shared volume. The `./data` directory must also belong to 101:101.
 
-Update: `docker compose pull && docker compose up -d`. Database migrations run by themselves at start, back up `./data` before an update.
+On the first start the bot calls `logOut` on the cloud Bot API once. Without it the local server gets no updates.
 
-On the first start the bot calls `logOut` on the cloud Bot API. Without it the local server gets no updates. The call is made once.
+### First setup
 
-The `telegram-bot-api` image is pinned by digest and has a healthcheck on port 8081. The bot starts after the healthcheck passes.
+1. Send `/start` to the bot. A Telegram ID from `ADMIN_IDS` gets access automatically.
+2. Create an Immich API key as described below and send it to the bot.
+3. The tracker link and the other settings are in `/settings`.
+4. Give other users access with `/invite`.
+
+### Inline search
+
+Turn the mode on in [@BotFather](https://t.me/BotFather): send `/setinline`, pick the bot and set a hint (for example, `Search photos...`). After that, typing `@bot query` in any chat shows photos and videos from the library of the user who makes the request. Search works only for users registered in the bot.
 
 ## Immich key
 
-1. Log in to Immich as your own user. A key belongs to an account.
+1. Log in to Immich as your own user. A key belongs to an account, files land in its library.
 2. Avatar in the top right corner, Account Settings.
-3. API Keys, New API Key, any name.
-4. Tick these permissions: `asset.upload`, `asset.update`, `asset.delete`, `asset.read`, `asset.view`, `asset.download`, `album.read`, `album.create`, `album.update`, `album.delete`, `album.share`, `albumAsset.create`, `albumAsset.delete`, `albumUser.create`, `albumUser.update`, `albumUser.delete`, `sharedLink.create`, `sharedLink.read`, `sharedLink.update`, `sharedLink.delete`, `notification.read`, `map.search`, `user.read`, `person.read`, `person.update`, `person.merge`, `person.statistics`, `face.read`.
+3. API Keys, New API Key.
+4. Tick the permissions from the list below.
 5. Create the key and copy it at once. Immich shows it one time.
 
-In the bot send `/start`, then the key in one message. The bot deletes that message and stores the key encrypted with AES-256-GCM.
+<details>
+<summary>Key permissions</summary>
 
-Without a key the bot does nothing: the menu holds `/start` alone, other commands and files are refused. After 10 bad keys in a row the bot stays quiet for 12 hours and stops reading messages.
+- `asset.upload`, `asset.update`, `asset.delete`, `asset.read`, `asset.view`, `asset.download`
+- `album.read`, `album.create`, `album.update`, `album.delete`, `album.share`
+- `albumAsset.create`, `albumAsset.delete`
+- `albumUser.create`, `albumUser.update`, `albumUser.delete`
+- `sharedLink.create`, `sharedLink.read`, `sharedLink.update`, `sharedLink.delete`
+- `notification.read`
+- `map.search`
+- `user.read`
+- `person.read`, `person.update`, `person.merge`, `person.statistics`
+- `face.read`
 
-If the key lacks permissions, the bot saves it anyway and lists what is missing.
+</details>
 
-`asset.view` and `asset.download` are new, inline search needs them. Add these two permissions to old keys in Immich or create a new key.
+If permissions are missing, the bot saves the key and shows the list of missing ones.
 
-`person.read`, `person.update`, `person.merge`, `person.statistics` and `face.read` are for `/face`. Old keys need them too.
+The bot does not answer users without access from an administrator or an invite at all.
 
-## HTTPS for the tracker
+For users with access, only the `/start` command is available without an API key.
 
-Port `HTTP_PORT` (8080 by default) must be reachable over HTTPS. Traccar Client and OwnTracks do not like plain http.
+After 10 wrong keys in a row the bot blocks the user for 12 hours.
 
-Put a reverse proxy in front, for example `https://track.example.com` to `http://127.0.0.1:8080`. Do not publish port 8080 to the internet directly.
+## Location and trackers
 
-The endpoint is `https://track.example.com/<tracker_token>`. Your personal link is shown in `/settings`. Media links of inline search (`/m/...` and `/o/...`) are served by the same port.
+The bot determines coordinates in a strict order: GPS tags from the file itself, the tracker of the forward author, your personal tracker or a snapshot with a location close in time. All incoming points go through a GPS spoofing check.
 
-## Inline search
+Points are accepted from Traccar Client, OwnTracks and a Telegram live location. Step-by-step setup for each: [doc/trackers.md](doc/trackers.md). Place addresses through Nominatim: [doc/configuration.md](doc/configuration.md#nominatim).
 
-Turn it on once in [@BotFather](https://t.me/BotFather): `/setinline`, pick the bot, set a placeholder text, for example `search your photos`.
 
-Type `@bot query` in any chat. The search is the same smart search as in `/search`, so describe what is in the photo. An empty query or one shorter than `INLINE_MIN_QUERY_LEN` shows nothing. Results come in pages while you scroll.
+## Configuration
 
-Only your own Immich library is searched. A user without access or without a key gets an empty answer.
+### Required variables
 
-- A photo goes out as a photo with the "Original" button under it.
-- A video up to `INLINE_VIDEO_MAX_MB` in mp4 or mov goes out as a video, with the same button.
-- Any other video goes out as a photo tile with a caption.
+| Variable | Meaning |
+|---|---|
+| `BOT_TOKEN` | Bot token from [@BotFather](https://t.me/BotFather). |
+| `TELEGRAM_API_ID` | Positive integer from my.telegram.org. |
+| `TELEGRAM_API_HASH` | App hash from my.telegram.org. |
+| `IMMICH_URL` | Immich address inside the container network, for example `http://immich-server:2283`. |
+| `PUBLIC_URL` | Public HTTPS address of the bot, for example `https://track.example.com`. Accepts tracker points and serves `/m/` and `/o/` links. |
+| `ADMIN_IDS` | Telegram IDs of administrators, comma separated. They get access automatically. |
+| `ENCRYPTION_KEY` | A 32 byte key in base64 (`openssl rand -base64 32`). Encrypts Immich keys in the database. |
 
-Telegram fetches the files by link and has its own limits: 5 MB for a photo, 20 MB for a video. The bot recompresses previews to JPEG, WebP ones too. Keep JPEG as the preview format in the Immich settings, then the bot has less to convert.
+Other variables are optional, the list with descriptions: [doc/configuration.md](doc/configuration.md).
 
-## Media links
 
-A link carries a token signed with HMAC. The Immich API key is not in the URL. The bot opens the asset with the key of the user who got the link, and only while that user still has access in the bot.
+## Localization
 
-- Tile and video links (`/m/`) live `MEDIA_LINK_TTL` seconds.
-- The "Original" button (`/o/`) lives `ORIGINAL_LINK_TTL` seconds and works while its owner has access in the bot.
-- A link can be forwarded and it will open for the recipient. This is intended.
-- Changing `MEDIA_SIGNING_SECRET` kills all issued links. Without it the secret comes from `ENCRYPTION_KEY`, so changing that key does the same.
+Instructions for adding a new language are in [doc/localization.md](doc/localization.md).
 
-To rotate `MEDIA_SIGNING_SECRET`, put the old value into `MEDIA_SIGNING_SECRET_OLD`, set a new one, restart, and clear the old one after `ORIGINAL_LINK_TTL`.
-
-## If Telegram cannot reach the main domain
-
-Give the media links their own domain behind Cloudflare. Only `/m/` goes there. Originals can use a second domain, so large files do not pass through Cloudflare:
-
-```
-MEDIA_PUBLIC_URL=https://tgm.example.com
-ORIGINAL_PUBLIC_URL=https://orig.example.com
-```
-
-Nginx Proxy Manager, one proxy host per domain:
-
-1. Forward to the IP of the Docker host and `HTTP_PORT`. NPM may sit in another docker network, so the container name may not resolve.
-2. SSL tab: certificate, Force SSL, HTTP/2 on.
-3. Advanced tab:
-
-```nginx
-if ($uri !~ ^/(m/|\.well-known/)) { return 404; }
-proxy_buffering off;
-proxy_request_buffering off;
-proxy_read_timeout 3600s;
-proxy_send_timeout 3600s;
-client_max_body_size 1k;
-access_log off;
-```
-
-On the host for originals use `o/` instead of `m/`. The `.well-known` part keeps the Let's Encrypt HTTP challenge working. `access_log off` is needed because the URL holds the token.
-
-Cloudflare (Free plan):
-
-1. DNS: the record is proxied (orange cloud). SSL/TLS mode is Full (strict).
-2. Caching, Cache Rules: a rule for the host with Bypass cache.
-3. Turn off Rocket Loader, Mirage, Email Obfuscation and Browser Integrity Check for the host.
-4. If Security Events block the user agent "TelegramBot (like TwitterBot)", turn off Bot Fight Mode on the zone. The Free plan has no skip rule for it.
-5. Set `TRUST_CF_HEADER=true` only for a host behind Cloudflare. A host reachable directly must keep `false`, otherwise anyone can fake the header.
-
-## Trackers
-
-All points go to one table with the source type (`traccar`, `owntracks`, `telegram`). The card shows where the coordinates came from.
-
-Traccar Client (Android, iOS):
-
-1. Install Traccar Client from [Google Play](https://play.google.com/store/apps/details?id=org.traccar.client) or the [App Store](https://apps.apple.com/app/traccar-client/id843156974).
-2. Device identifier: any name. The bot ignores it, but the field is required.
-3. Server URL: your link from `/settings`.
-4. Location accuracy: High or Highest.
-5. Use platform location: off. With it on, the phone trusts raw GPS, and where GPS is spoofed (Moscow, for example) the track jumps by tens of kilometres.
-6. Interval: 60 to 300 seconds, distance: 50 to 100 metres.
-7. Turn on offline buffering, so points arrive after a network loss.
-8. Allow location "all the time" with precise location, and set battery usage to unrestricted.
-
-The bot shows the same steps in `/settings` under the Traccar Client button.
-
-OwnTracks (Android, iOS):
-
-1. Install OwnTracks.
-2. Preferences, Mode: HTTP.
-3. URL: your link from `/settings`.
-4. Payload encryption: off. The bot cannot decrypt it.
-5. Turn on significant changes or background reporting, otherwise there are few points.
-6. Device ID can be anything. Routing uses the token in the link.
-
-Telegram location:
-
-- Paperclip, Location: one point is saved at once.
-- Paperclip, Location, Share live location for 1 or 8 hours: every update goes to the same table as tracker points.
-
-When no tracker point is close enough, the bot takes coordinates from a neighbouring upload and labels the card with the source. A manually set location is marked as such.
-
-Reissuing the tracker link in `/settings` asks for confirmation. The old link stops working at once, so update your tracker apps.
 
 ## Commands
 
-| Command | Action |
+| Command | Purpose |
 |---|---|
-| `/start` | settings and tracker link |
-| `/settings` | Immich key, tracker link, time windows, map provider, period album |
-| `/status` | last upload, recent album, last tracker point |
-| `/albums` | albums: create, edit, members, public links |
-| `/search` | search photos and videos in Immich |
-| `/face` | people: names, birthdays, hide, merge |
-| `/help` | how to send files |
-| `/forget` | delete the point history |
-| `/invite` | admin: one-time invite link for 24 hours |
-| `/users` | admin: list of users |
-| `/allow <id>`, `/deny <id>` | admin: grant or revoke access |
-| `/gpx` | only with `DEBUG=true`: tracker points for a period as a GPX file |
+| `/start` | Access check, Immich key input and greeting. |
+| `/settings` | Immich key, tracker link, location windows, map, period album and language. |
+| `/status` | Information about the last upload, active album and tracker point. |
+| `/albums` | Management of albums, members and public links. |
+| `/search` | Smart search for photos and videos in the Immich library. |
+| `/face` | Tagging people, setting names, birth dates, covers and merging profiles. |
+| `/help` | Help. |
+| `/forget` | Deleting the tracker point history. |
+| `/invite` | One-time invite link for 24 hours (admins only). |
+| `/users` | List of bot users (admins only). |
+| `/allow <id>`, `/deny <id>` | Grant or revoke access by Telegram ID (admins only). |
+| `/gpx` | Export of tracker points for a period to a GPX file (works with `DEBUG=true`). |
 
-Every screen a command opens has a `✖ Close` button: `/settings`, `/albums`, `/status`, `/help`, `/users`, `/invite`, `/gpx` and the final message of `/search`. The button deletes the message. Nested screens that ask for input or offer a picker, like the album name prompt or the language picker, have no close button.
+A new user without an invite gets a message with their Telegram ID, which must be passed to the administrator.
 
-The bot deletes the message with the command right after it runs. Only the card stays in the chat.
+An invite works once through a link like `https://t.me/<bot>?start=inv_...`.
 
-`/forget` asks for confirmation. The delete button shows the number of removed points in a popup and deletes the confirmation message. Cancel deletes the same message and leaves nothing in the chat.
 
-During `/search` the Cancel button stops the search and deletes the status message. The result message and the nothing found message have the `✖ Close` button.
+## Maintenance
 
-A new command drops an unfinished input. When the bot waited for an album name, an Immich key, a search query or a GPX range, the prompt message is deleted. The upload card keeps its prompts for date, place and description.
+### Backup
 
-Short replies to errors (unknown command, admin only, wrong command format, Immich not connected) disappear after 20 seconds.
+The database is in `./data/bot.db`, the same directory has `./data/tmp` for archive unpacking. Copy `./data` and `.env`.
 
-A new user without an invite gets a refusal with their Telegram ID to pass to the admin. An invite works once, through `https://t.me/<bot>?start=inv_...`.
+Without `ENCRYPTION_KEY` the stored Immich keys cannot be read. Copying the database with `cp` while the bot runs is risky because of WAL. Make a filesystem snapshot or stop the container for the copy.
 
-## Data and backup
+One archive may temporarily take up to 2 GB in `./data/tmp`, unpacked files up to 8 GB. Keep that much free space on the disk with `./data`.
 
-- SQLite database in `./data/bot.db`, a bind mount next to the compose file.
-- Archives are unpacked into `./data/tmp`. One archive may take up to 2 GB plus 8 GB unpacked there for a while, so keep that much free space on the disk with `./data`.
-- Downloaded files are in the volume `tg_bot_api_data`. The bot removes them right after the upload. A background job deletes orphans older than a day.
+### Update
 
-Back up `./data` and `.env`. Without `ENCRYPTION_KEY` the stored Immich keys cannot be read. Copying the database with `cp` while the bot runs is risky because of WAL. Use a filesystem snapshot or stop the container for a moment.
+```bash
+docker compose pull
+docker compose up -d
+```
 
-## Troubleshooting
+Database migrations run at start. Before an update make a copy of `./data`.
 
-- `permission denied` on a file: the bot and `telegram-bot-api` write to one volume. Set `BOT_UID` and `BOT_GID` to the uid and gid that own the volume files.
-- The bot is silent after switching to the local API: check that `logOut` went through and `TELEGRAM_API_URL=http://telegram-bot-api:8081`.
-- Date is off by hours: the photo has no EXIF offset and no tracker point matched. Fix it with the date button on the card.
-- Photo without EXIF: Telegram compresses photos. Send them as a file.
-- `permission not allowed` from Immich: the API key lacks a permission from the list above.
-- Inline results are empty or tiles do not load: check `PUBLIC_URL` or `MEDIA_PUBLIC_URL` from outside, they must be HTTPS and reachable by Telegram.
-- The bot exits at start with a `MEDIA_LINK_TTL` error: raise it to `INLINE_CACHE_TIME` + 120 or more.
-- A reply vanishes after a few seconds: it is a service reply to an error, they are deleted after 20 seconds. Screens and cards stay.
-- The bot stopped waiting for an album name, Immich key or search query: a new command dropped the input. Run the step again.
+### Troubleshooting
+
+- `permission denied` on a downloaded file: the bot and `telegram-bot-api` write to one volume. Set `BOT_UID` and `BOT_GID` to the owner of the files in the volume.
+- The bot is silent after switching to the local API: check that `logOut` went through and `.env` has `TELEGRAM_API_URL=http://telegram-bot-api:8081`.
+- The date is off by hours: the photo has no EXIF offset and no tracker point matched. Fix the date with the button on the card.
+- A photo came without EXIF: Telegram compresses photos. Send them as a file.
+- `permission not allowed` from Immich: the key lacks a permission from the list above.
+- Inline results are empty or tiles do not load: check `PUBLIC_URL` or `MEDIA_PUBLIC_URL` from outside. The address must be HTTPS and reachable by Telegram.
+- The bot exits at start with a `MEDIA_LINK_TTL` error: raise the value to `INLINE_CACHE_TIME` + 120 or more.
+- A reply vanished after a few seconds: it is a service message about an error, they are deleted after 20 seconds. Screens and cards stay.
+- The bot stopped waiting for an album name, Immich key or search query: a new command dropped the input. Repeat the step.
 
 ## Limits
 
-- Encrypted OwnTracks is not supported.
-- One date and one location per album message. Files from different places need the card buttons.
-- Deleted assets go to the Immich trash (`force=false`) and can be restored.
+- Encrypted OwnTracks payload is not supported.
+- One date and one location per album message. Files from different places are fixed with the card buttons.
+- Deleted assets go to the Immich trash and can be restored.
 
 ## Security
 
@@ -385,4 +266,4 @@ See [SECURITY.md](SECURITY.md).
 
 MIT
 
-Licenses of the Go modules used by the bot are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Licenses of Go modules: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
