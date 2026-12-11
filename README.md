@@ -179,10 +179,6 @@ All incoming tracker points go through a GPS spoofing check.
 
 For photos in Immich the bot starts with a 15 minute window and widens it in 15 minute steps up to the limit from `/settings` (30 min - 6 h, default 120 min). If the window has several points, the biggest group within the radius from `/settings` (500 m - 10 km, default 2 km) wins. Only locations from the file's EXIF or set by a person count, the bot's own guesses are skipped. This needs the `asset.read` key permission.
 
-The bot does not change the date and location of files that were already in Immich. The upload card shows how many there are.
-
-The card button "Find the place again" repeats the search for the current date. After a manual date change the search runs by itself. If the result differs from the current place, the bot shows options to choose from.
-
 Points are accepted from Traccar Client, OwnTracks and a Telegram live location. Step-by-step setup for each: [doc/trackers.md](doc/trackers.md). Place addresses through Nominatim: [doc/configuration.md](doc/configuration.md#nominatim).
 
 
