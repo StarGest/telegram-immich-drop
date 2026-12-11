@@ -57,7 +57,7 @@ func (c *Client) ListAlbums(ctx context.Context) ([]Album, error) {
 	}
 
 	var shared []Album
-	if err := c.doJSON(ctx, http.MethodGet, "/api/albums?shared=true", nil, &shared); err != nil {
+	if err := c.doJSON(ctx, http.MethodGet, "/api/albums?isShared=true", nil, &shared); err != nil {
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest {
 			return nil, err

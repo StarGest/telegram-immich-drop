@@ -103,7 +103,13 @@ func (t *Bot) handlePeriodCallback(ctx context.Context, cq *models.CallbackQuery
 	now := time.Now()
 	switch {
 	case action == "period":
-		text := l.T("period.menu", periodAlbumLine(l, user, now))
+		menuLine := ""
+		if periodAlbumActive(user, now) {
+			until := time.Unix(user.PeriodAlbumUntil, 0)
+			menuLine = l.T("period.menu_line", esc(user.PeriodAlbumName),
+				until.In(time.Local).Format("02.01 15:04"), humanAge(l, until.Sub(now)))
+		}
+		text := strings.TrimRight(l.T("period.menu", menuLine), "\n")
 		t.editMessage(ctx, cq, text, periodAlbumKeyboard(l, user, now))
 
 	case action == "pnew":

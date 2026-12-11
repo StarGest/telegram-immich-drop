@@ -385,7 +385,14 @@ func (t *Bot) handleUsers(ctx context.Context, l *i18n.Locale, msg *models.Messa
 
 	var b strings.Builder
 	b.WriteString(l.T("handlers.users_title"))
-	for _, u := range users {
+	if len(users) == 0 {
+		b.WriteString("<blockquote>" + l.T("handlers.users_empty") + "</blockquote>")
+		t.sendMarkup(ctx, msg.Chat.ID, b.String(), closeKeyboard(l))
+		return
+	}
+
+	b.WriteString("<blockquote expandable>")
+	for i, u := range users {
 		status := "🚫"
 		if u.IsAllowed {
 			status = "✅"
@@ -398,11 +405,13 @@ func (t *Bot) handleUsers(ctx context.Context, l *i18n.Locale, msg *models.Messa
 		if name != "" {
 			name = "@" + esc(name)
 		}
-		b.WriteString(fmt.Sprintf("%s <code>%d</code> %s · %s\n", status, u.TgID, name, key))
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(fmt.Sprintf("%s <code>%d</code> %s · %s", status, u.TgID, name, key))
 	}
-	if len(users) == 0 {
-		b.WriteString(l.T("handlers.users_empty"))
-	}
+	b.WriteString("</blockquote>\n\n")
+	b.WriteString(l.T("handlers.users_hint"))
 	t.sendMarkup(ctx, msg.Chat.ID, b.String(), closeKeyboard(l))
 }
 

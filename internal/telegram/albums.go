@@ -260,6 +260,7 @@ func (t *Bot) amAlbum(ctx context.Context, s *amSession, albumID, prefix string)
 	var b strings.Builder
 	b.WriteString(prefix)
 	b.WriteString(l.T("am.title", esc(album.AlbumName)))
+	b.WriteString("\n<blockquote>")
 	if album.Description != "" {
 		b.WriteString(l.T("am.desc_line", esc(album.Description)))
 	}
@@ -282,10 +283,16 @@ func (t *Bot) amAlbum(ctx context.Context, s *amSession, albumID, prefix string)
 		if links, err := s.c.AlbumLinks(ctx, album.ID); err == nil {
 			b.WriteString(l.T("am.links_line", len(links)))
 		}
-	} else {
-		b.WriteString(l.T("am.not_owner"))
+	}
+	b.WriteString("</blockquote>")
+	if !owner {
+		b.WriteString("\n\n" + l.T("am.not_owner"))
 	}
 	if link := immich.AlbumLink(t.cfg.ImmichPublicURL, album.ID); link != "" {
+		// am.open_immich starts with \n, the owner branch has no trailing line yet
+		if owner {
+			b.WriteString("\n")
+		}
 		b.WriteString(l.T("am.open_immich", esc(link)))
 	}
 

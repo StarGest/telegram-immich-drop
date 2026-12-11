@@ -31,7 +31,7 @@ Telegram-бот для удобной загрузки медиа в Immich. П�
 ### Токены
 
 1. `BOT_TOKEN`: у [@BotFather](https://t.me/BotFather), команда `/newbot`.
-2. `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` — получите на [my.telegram.org](https://my.telegram.org) в разделе API development tools.
+2. `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` - получите на [my.telegram.org](https://my.telegram.org) в разделе API development tools.
 
 ### docker-compose.yml
 

@@ -218,7 +218,7 @@ func TestFaceGridKeyboard(t *testing.T) {
 	}
 
 	text := (&Bot{}).faceCardText(s, true)
-	for _, want := range []string{"7-12 из 20", "⭐"} {
+	for _, want := range []string{"7–12 из 20", "⭐"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("grid text lacks %q:\n%s", want, text)
 		}

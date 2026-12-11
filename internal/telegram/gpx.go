@@ -132,7 +132,7 @@ func (t *Bot) applyGPXRangeInput(ctx context.Context, msg *models.Message, user 
 }
 
 var gpxRangeRe = regexp.MustCompile(
-	`^(\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})\s*[-–—]\s*` +
+	`^(\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})\s*[-–-]\s*` +
 		`(?:(\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})\s+)?(\d{1,2}:\d{2})$`)
 
 func parseGPXRange(text string, loc *time.Location, maxDays int) (time.Time, time.Time, error) {

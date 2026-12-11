@@ -20,20 +20,53 @@ func helpTextFor(l *i18n.Locale, username string, admin, debug bool) string {
 	if admin {
 		text += l.T("texts.help_admin")
 	}
-	return text
+	return text + l.T("texts.help_close")
 }
 
 func rotateConfirmText(l *i18n.Locale) string { return l.T("texts.rotate_confirm") }
 
+// immich groups its rights by resource, the same order keeps the list easy to scan
+var permissionGroups = []struct {
+	title string
+	prefixes []string
+}{
+	{"asset", []string{"asset."}},
+	{"album", []string{"album."}},
+	{"albumAsset", []string{"albumAsset.", "albumUser."}},
+	{"face", []string{"face."}},
+	{"map", []string{"map."}},
+	{"notification", []string{"notification."}},
+	{"person", []string{"person."}},
+	{"user", []string{"user."}},
+	{"sharedLink", []string{"sharedLink."}},
+}
+
 // every right the bot calls, immich rejects the request without it
 func permissionList() string {
 	var b strings.Builder
-	for i, p := range immich.RequiredPermissions {
-		if i > 0 {
-			b.WriteByte('\n')
+	b.WriteString("<blockquote expandable>")
+	first := true
+	for _, g := range permissionGroups {
+		var lines []string
+		for _, p := range immich.RequiredPermissions {
+			for _, prefix := range g.prefixes {
+				if strings.HasPrefix(p, prefix) {
+					lines = append(lines, "<code>"+p+"</code>")
+					break
+				}
+			}
 		}
-		b.WriteString("<code>" + p + "</code>")
+		if len(lines) == 0 {
+			continue
+		}
+		if !first {
+			b.WriteString("\n\n")
+		}
+		first = false
+		b.WriteString("<b>" + g.title + "</b>\n")
+		b.WriteString(strings.Join(lines, "\n"))
 	}
+	b.WriteString("</blockquote>")
 	return b.String()
 }
 
@@ -178,10 +211,11 @@ func statusText(l *i18n.Locale, user db.User, last *db.Location, lastBatch *db.B
 	b.WriteString(l.T("texts.status_tracker_token"))
 	b.WriteString(periodAlbumLine(l, user, now))
 
+	var details strings.Builder
 	if lastBatch != nil {
 		loc := batchLoc(*lastBatch)
 		files := lastBatch.PhotosCount + lastBatch.VideosCount
-		b.WriteString(l.T("texts.status_last_upload",
+		details.WriteString(l.T("texts.status_last_upload",
 			time.Unix(lastBatch.TargetTimestamp, 0).In(loc).Format("02.01.2006 15:04"),
 			files, l.Plural("texts.file_plural", files)))
 	}
@@ -192,22 +226,25 @@ func statusText(l *i18n.Locale, user db.User, last *db.Location, lastBatch *db.B
 			name = l.T("texts.last_album_default")
 		}
 		left := lastAlbumTTL - now.Sub(time.Unix(user.LastAlbumAt, 0))
-		b.WriteString(l.T("texts.status_recent_album", esc(name), humanAge(l, left)))
+		details.WriteString(l.T("texts.status_recent_album", esc(name), humanAge(l, left)))
 	}
 
 	if last == nil {
-		b.WriteString(l.T("texts.status_no_points"))
-		return b.String()
+		details.WriteString(l.T("texts.status_no_points"))
+	} else {
+		loc, err := time.LoadLocation(last.TzName)
+		if err != nil {
+			loc = time.UTC
+		}
+		when := time.Unix(last.Timestamp, 0).In(loc)
+		age := now.Sub(time.Unix(last.Timestamp, 0))
+		details.WriteString(l.T("texts.status_last_point",
+			when.Format("02.01.2006 15:04"), esc(last.TzName), esc(last.Source), humanAge(l, age)))
 	}
 
-	loc, err := time.LoadLocation(last.TzName)
-	if err != nil {
-		loc = time.UTC
-	}
-	when := time.Unix(last.Timestamp, 0).In(loc)
-	age := now.Sub(time.Unix(last.Timestamp, 0))
-	b.WriteString(l.T("texts.status_last_point",
-		when.Format("02.01.2006 15:04"), esc(last.TzName), esc(last.Source), humanAge(l, age)))
+	b.WriteString("\n<blockquote>")
+	b.WriteString(strings.Trim(details.String(), "\n"))
+	b.WriteString("</blockquote>")
 	return b.String()
 }
 

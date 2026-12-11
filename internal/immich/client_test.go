@@ -285,7 +285,7 @@ func TestListAlbumsMergesWithoutDuplicates(t *testing.T) {
 		switch r.URL.RawQuery {
 		case "":
 			_, _ = w.Write([]byte(`[{"id":"1","albumName":"B","assetCount":2},{"id":"2","albumName":"A","assetCount":1}]`))
-		case "shared=true":
+		case "isShared=true":
 			_, _ = w.Write([]byte(`[{"id":"2","albumName":"A","assetCount":1,"shared":true},{"id":"3","albumName":"C"}]`))
 		default:
 			t.Errorf("unexpected query %q", r.URL.RawQuery)

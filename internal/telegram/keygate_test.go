@@ -40,10 +40,21 @@ func TestAskKeyTextListsEveryPermission(t *testing.T) {
 			t.Errorf("permission %q is not listed", p)
 		}
 	}
-	// every right on its own line, the old text packed them into a paragraph and the layout broke
+	// every right on its own line inside the expandable block, grouped by resource
 	block := permissionList()
-	if lines := strings.Split(block, "\n"); len(lines) != len(immich.RequiredPermissions) {
-		t.Errorf("permission block has %d lines, want %d", len(lines), len(immich.RequiredPermissions))
+	if !strings.HasPrefix(block, "<blockquote expandable>") || !strings.HasSuffix(block, "</blockquote>") {
+		t.Errorf("permission block is not an expandable quote:\n%s", block)
+	}
+	var listed []string
+	for _, line := range strings.Split(block, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "<code>") {
+			continue
+		}
+		listed = append(listed, strings.TrimSuffix(strings.TrimPrefix(line, "<code>"), "</code>"))
+	}
+	if len(listed) != len(immich.RequiredPermissions) {
+		t.Errorf("permission block lists %d rights, want %d", len(listed), len(immich.RequiredPermissions))
 	}
 	for _, code := range []string{"ru", "en"} {
 		for _, key := range []string{"handlers.key_tries_left", "handlers.key_muted", "handlers.need_key"} {

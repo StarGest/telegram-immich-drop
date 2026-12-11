@@ -232,7 +232,7 @@ func (t *Bot) handleLinkCallback(ctx context.Context, s *amSession, cq *models.C
 			t.amLink(ctx, s, saved, "")
 			return
 		}
-		s.show(l.T("am.slug_taken"), kb(btn(l.T("am.btn_back"), "am:l:"+link.ID)))
+		s.show(l.T("am.slug_taken_short"), kb(btn(l.T("am.btn_back"), "am:l:"+link.ID)))
 	case "lsclr":
 		link.Slug = nil
 		t.amSaveLink(ctx, s, link, nil, "")
@@ -340,7 +340,7 @@ func (t *Bot) amNewLink(ctx context.Context, s *amSession, albumID string) {
 		t.amLink(ctx, s, created, l.T("am.link_created"))
 		return
 	}
-	s.show(l.T("am.slug_taken"), kb(btn(l.T("am.btn_back"), "am:links:"+album.ID)))
+	s.show(l.T("am.slug_taken_short"), kb(btn(l.T("am.btn_back"), "am:links:"+album.ID)))
 }
 
 func (t *Bot) amLink(ctx context.Context, s *amSession, link immich.SharedLink, prefix string) {
@@ -349,7 +349,7 @@ func (t *Bot) amLink(ctx context.Context, s *amSession, link immich.SharedLink, 
 
 	addr := l.T("am.link_no_base", esc(link.Key))
 	if u := link.URL(t.linkBase(ctx, s.c)); u != "" {
-		addr = esc(u)
+		addr = "<code>" + esc(u) + "</code>"
 	}
 
 	expiry := l.T("am.expires_never")
@@ -427,7 +427,7 @@ func (t *Bot) handleLinkInput(ctx context.Context, msg *models.Message, user db.
 	}
 	retry := kb(btn(l.T("am.btn_cancel"), "am:l:"+link.ID))
 	if text == "" {
-		s.show(l.T("am.empty_text"), retry)
+		s.show(l.T("am.empty_link_text"), retry)
 		return
 	}
 

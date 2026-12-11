@@ -104,7 +104,7 @@ func (t *Bot) uploadArchive(ctx context.Context, l *i18n.Locale, msg *models.Mes
 			continue
 		}
 
-		t.setStage(batch.BatchID, l.T("archive.stage_uploading", i+1, total, humanBytes(l, entry.Size)))
+		t.setStage(batch.BatchID, l.T("archive.stage_uploading", i+1, total, esc(entry.Base)))
 		t.editCard(ctx, *batch)
 
 		child := mediaItem{
@@ -177,7 +177,7 @@ func (t *Bot) archiveStage(l *i18n.Locale, batchID int64, start time.Time) strin
 		parts = append(parts, humanBytes(l, bytes))
 	}
 	if name != "" {
-		parts = append(parts, truncateRunes(filepath.Base(name), 24))
+		parts = append(parts, "<code>"+esc(truncateRunes(filepath.Base(name), 24))+"</code>")
 	}
 	return strings.Join(parts, " · ")
 }

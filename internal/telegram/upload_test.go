@@ -132,7 +132,7 @@ func TestCardTextMetadataStats(t *testing.T) {
 	}
 
 	got := cardText(i18n.Default(), batch, "", maps.Default, "", "")
-	want := "📷 Из EXIF: гео - 2 из 4, дата - 3 из 4\nОстальное подобрано автоматически"
+	want := "📷 <b>EXIF:</b> гео - 2 из 4, дата - 3 из 4\n↳ <i>Остальное подобрано автоматически</i>"
 	if !strings.Contains(got, want) {
 		t.Errorf("cardText missing %q:\n%s", want, got)
 	}
@@ -147,8 +147,27 @@ func TestCardTextMetadataStats(t *testing.T) {
 		TargetTimestamp: 1700000000,
 		Timezone:        "UTC",
 	}
-	if got := cardText(i18n.Default(), empty, "", maps.Default, "", ""); !strings.Contains(got, "📷 EXIF: своих гео и даты нет") {
+	if got := cardText(i18n.Default(), empty, "", maps.Default, "", ""); !strings.Contains(got, "📷 <b>EXIF:</b> своих гео и даты нет") {
 		t.Errorf("stats line missing for a batch without origin data:\n%s", got)
+	}
+}
+
+func TestCardTextStageIsNotDoubleEscaped(t *testing.T) {
+	batch := db.Batch{
+		BatchID:         1,
+		Status:          db.BatchCollecting,
+		PhotosCount:     1,
+		TargetTimestamp: 1700000000,
+		Timezone:        "UTC",
+	}
+
+	stage := "📤 Загрузка 1 из 1 · <code>a&amp;b.jpg</code>"
+	got := cardText(i18n.Default(), batch, "", maps.Default, stage, "")
+	if strings.Contains(got, "&amp;lt;") || strings.Contains(got, "&amp;amp;") {
+		t.Fatalf("stage is escaped twice:\n%s", got)
+	}
+	if !strings.Contains(got, "<i>"+stage+"</i>") {
+		t.Errorf("stage markup lost:\n%s", got)
 	}
 }
 
@@ -163,37 +182,37 @@ func TestMetadataStats(t *testing.T) {
 			name:   "все файлы со своими данными",
 			batch:  db.Batch{GeoExifCount: 3, DateExifCount: 3},
 			loaded: 3,
-			want:   "📷 Гео и дата - из EXIF у всех 3 файлов.",
+			want:   "📷 <b>EXIF:</b> гео и дата есть у всех (3)",
 		},
 		{
 			name:   "своих данных нет",
 			batch:  db.Batch{GeoOtherCount: 2, DateOtherCount: 2},
 			loaded: 2,
-			want:   "📷 EXIF: своих гео и даты нет",
+			want:   "📷 <b>EXIF:</b> своих гео и даты нет",
 		},
 		{
 			name:   "совпадают частично",
 			batch:  db.Batch{GeoExifCount: 2, DateExifCount: 2, DateOtherCount: 2},
 			loaded: 4,
-			want:   "📷 Из EXIF: гео - 2 из 4, дата - 2 из 4\nОстальное подобрано автоматически",
+			want:   "📷 <b>EXIF:</b> гео - 2 из 4, дата - 2 из 4\n↳ <i>Остальное подобрано автоматически</i>",
 		},
 		{
 			name:   "гео и дата расходятся",
 			batch:  db.Batch{GeoExifCount: 1, GeoOtherCount: 2, DateExifCount: 2, DateOtherCount: 1},
 			loaded: 3,
-			want:   "📷 Из EXIF: гео - 1 из 3, дата - 2 из 3\nОстальное подобрано автоматически",
+			want:   "📷 <b>EXIF:</b> гео - 1 из 3, дата - 2 из 3\n↳ <i>Остальное подобрано автоматически</i>",
 		},
 		{
 			name:   "один файл: дата есть, гео нет",
 			batch:  db.Batch{GeoOtherCount: 1, DateExifCount: 1},
 			loaded: 1,
-			want:   "📷 EXIF: дата есть, гео нет",
+			want:   "📷 <b>EXIF:</b> дата есть, гео нет",
 		},
 		{
 			name:   "один файл: гео и дата",
 			batch:  db.Batch{GeoExifCount: 1, DateExifCount: 1},
 			loaded: 1,
-			want:   "📷 EXIF: гео и дата есть",
+			want:   "📷 <b>EXIF:</b> гео и дата есть",
 		},
 	}
 

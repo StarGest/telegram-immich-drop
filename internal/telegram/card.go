@@ -37,8 +37,9 @@ func cardText(l *i18n.Locale, b db.Batch, publicURL, mapProvider, stage, place s
 		out.WriteString(l.T("card.batch_sent", batchSentAt(b)))
 	}
 
+	// stage is built from locale strings plus already escaped file names
 	if stage != "" && b.Status == db.BatchCollecting {
-		out.WriteString("🔄 " + esc(stage) + "\n")
+		out.WriteString("🔄 <i>" + stage + "</i>\n")
 	}
 
 	if b.DuplicatesCount > 0 {
@@ -48,44 +49,45 @@ func cardText(l *i18n.Locale, b db.Batch, publicURL, mapProvider, stage, place s
 		out.WriteString(l.T("card.failed_count", b.FailedCount))
 	}
 
+	var details strings.Builder
 	if loaded := total - b.FailedCount; loaded > 0 {
 		if stats := metadataStats(l, b, loaded); stats != "" {
-			out.WriteString(stats + "\n")
+			details.WriteString(stats + "\n")
 		}
 	}
 
 	if b.ForwardSenderName != nil && *b.ForwardSenderName != "" {
-		out.WriteString(l.T("card.from", esc(*b.ForwardSenderName)))
+		details.WriteString(l.T("card.from", esc(*b.ForwardSenderName)))
 	}
 
-	out.WriteString(l.T("card.date_line", cardDate(b), dateSourceLabel(l, b.DateSource)))
+	details.WriteString(l.T("card.date_line", cardDate(b), dateSourceLabel(l, b.DateSource)))
 	geoLine := "card.geo_line"
 	if approxGeo(b) {
 		geoLine = "card.geo_line_approx"
 	}
-	out.WriteString(l.T(geoLine, cardGeo(l, b, place)))
+	details.WriteString(l.T(geoLine, cardGeo(l, b, place)))
 	if b.Lat != nil && b.Lon != nil {
-		out.WriteString(fmt.Sprintf("🗺 <a href=\"%s\">%s</a>\n",
+		details.WriteString(fmt.Sprintf("🗺 <a href=\"%s\">%s</a>\n",
 			esc(maps.URL(mapProvider, *b.Lat, *b.Lon)), esc(maps.OpenLabel(l, mapProvider))))
 	}
 
 	if b.AlbumName != nil && *b.AlbumName != "" {
-		out.WriteString(l.T("card.album_line", esc(*b.AlbumName)))
+		details.WriteString(l.T("card.album_line", esc(*b.AlbumName)))
 		if b.AlbumID != nil {
 			if link := immich.AlbumLink(publicURL, *b.AlbumID); link != "" {
-				out.WriteString(l.T("card.album_link", esc(link)))
+				details.WriteString(l.T("card.album_link", esc(link)))
 			}
 		}
 	}
 	if b.AppliedDescription != nil && *b.AppliedDescription != "" {
-		desc := *b.AppliedDescription
-		if len(desc) > 200 {
-			desc = desc[:200] + "…"
-		}
-		out.WriteString("📝 " + esc(desc) + "\n")
+		desc := truncateRunes(*b.AppliedDescription, 200)
+		details.WriteString(l.T("card.desc", esc(desc)))
 	}
 
-	return strings.TrimRight(out.String(), "\n")
+	out.WriteString("\n<blockquote>")
+	out.WriteString(strings.Trim(details.String(), "\n"))
+	out.WriteString("</blockquote>")
+	return out.String()
 }
 
 func metadataStats(l *i18n.Locale, b db.Batch, loaded int) string {
