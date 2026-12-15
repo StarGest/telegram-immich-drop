@@ -31,8 +31,6 @@ type User struct {
 	PeriodAlbumName  string
 	PeriodAlbumUntil int64
 
-	SearchLimit int
-
 	GeoWindowHours int
 
 	TrackerWindowMinutes int
@@ -69,8 +67,8 @@ func (d *DB) EnsureUser(ctx context.Context, tgID int64, username string) (User,
 
 	now := time.Now().Unix()
 	_, err = d.ExecContext(ctx,
-		`INSERT OR IGNORE INTO users (tg_id, username, tracker_token, is_allowed, created_at, search_limit, map_provider)
-		 VALUES (?, ?, ?, 0, ?, 20, ?)`,
+		`INSERT OR IGNORE INTO users (tg_id, username, tracker_token, is_allowed, created_at, map_provider)
+		 VALUES (?, ?, ?, 0, ?, ?)`,
 		tgID, username, token, now, d.DefaultMap,
 	)
 	if err != nil {
@@ -96,7 +94,7 @@ func (d *DB) User(ctx context.Context, tgID int64) (User, bool, error) {
 		        last_caption, last_caption_at,
 
 		        period_album_id, period_album_name, period_album_until,
-		        search_limit, geo_window_hours, tracker_window_minutes, lang,
+		        geo_window_hours, tracker_window_minutes, lang,
 		        immich_geo_window_minutes, geo_cluster_radius_m,
 		        immich_user_id, album_ctx, link_ctx, notify_since
 		   FROM users WHERE tg_id = ?`,
@@ -106,7 +104,7 @@ func (d *DB) User(ctx context.Context, tgID int64) (User, bool, error) {
 		&u.LastAlbumID, &u.LastAlbumName, &u.LastAlbumAt,
 		&u.LastCaption, &u.LastCaptionAt,
 
-		&u.PeriodAlbumID, &u.PeriodAlbumName, &u.PeriodAlbumUntil, &u.SearchLimit,
+		&u.PeriodAlbumID, &u.PeriodAlbumName, &u.PeriodAlbumUntil,
 		&u.GeoWindowHours, &u.TrackerWindowMinutes, &u.Lang,
 		&u.ImmichGeoWindowMinutes, &u.GeoClusterRadiusM,
 		&u.ImmichUserID, &u.AlbumCtx, &u.LinkCtx, &u.NotifySince)
@@ -128,7 +126,7 @@ func (d *DB) ListUsers(ctx context.Context) ([]User, error) {
 		        last_caption, last_caption_at,
 
 		        period_album_id, period_album_name, period_album_until,
-		        search_limit, geo_window_hours, tracker_window_minutes, lang,
+		        geo_window_hours, tracker_window_minutes, lang,
 		        immich_geo_window_minutes, geo_cluster_radius_m,
 		        immich_user_id, album_ctx, link_ctx, notify_since
 		   FROM users ORDER BY created_at`,
@@ -146,7 +144,7 @@ func (d *DB) ListUsers(ctx context.Context) ([]User, error) {
 			&u.LastAlbumID, &u.LastAlbumName, &u.LastAlbumAt,
 			&u.LastCaption, &u.LastCaptionAt,
 
-			&u.PeriodAlbumID, &u.PeriodAlbumName, &u.PeriodAlbumUntil, &u.SearchLimit,
+			&u.PeriodAlbumID, &u.PeriodAlbumName, &u.PeriodAlbumUntil,
 			&u.GeoWindowHours, &u.TrackerWindowMinutes, &u.Lang,
 			&u.ImmichGeoWindowMinutes, &u.GeoClusterRadiusM,
 			&u.ImmichUserID, &u.AlbumCtx, &u.LinkCtx, &u.NotifySince); err != nil {
@@ -413,14 +411,6 @@ func (d *DB) SetGeoWindowHours(ctx context.Context, tgID int64, hours int) error
 		`UPDATE users SET geo_window_hours = ? WHERE tg_id = ?`, hours, tgID)
 	if err != nil {
 		return fmt.Errorf("db: set geo window: %w", err)
-	}
-	return nil
-}
-
-func (d *DB) SetSearchLimit(ctx context.Context, tgID int64, limit int) error {
-	_, err := d.ExecContext(ctx, `UPDATE users SET search_limit = ? WHERE tg_id = ?`, limit, tgID)
-	if err != nil {
-		return fmt.Errorf("db: set search limit: %w", err)
 	}
 	return nil
 }

@@ -134,17 +134,17 @@ func (c *Client) SmartSearchPage(ctx context.Context, p SmartSearchParams) (Sear
 	return res, nil
 }
 
-func (c *Client) DownloadThumbnail(ctx context.Context, assetID string) ([]byte, error) {
+func (c *Client) DownloadThumbnail(ctx context.Context, assetID string, dst io.Writer) error {
 	path := "/api/assets/" + url.PathEscape(assetID) + "/thumbnail?size=preview"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
-		return nil, fmt.Errorf("immich: new request: %w", err)
+		return fmt.Errorf("immich: new request: %w", err)
 	}
 	req.Header.Set("x-api-key", c.apiKey)
 
 	resp, err := c.json.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("immich: GET %s: %w", path, err)
+		return fmt.Errorf("immich: GET %s: %w", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -152,17 +152,20 @@ func (c *Client) DownloadThumbnail(ctx context.Context, assetID string) ([]byte,
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
 		apiErr := &APIError{StatusCode: resp.StatusCode, Message: errorMessage(raw)}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			return nil, fmt.Errorf("%w: %s", ErrUnauthorized, apiErr.Message)
+			return fmt.Errorf("%w: %s", ErrUnauthorized, apiErr.Message)
 		}
-		return nil, apiErr
+		return apiErr
 	}
 
 	const maxThumbnail = 12 << 20
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxThumbnail))
+	n, err := io.Copy(dst, io.LimitReader(resp.Body, maxThumbnail+1))
 	if err != nil {
-		return nil, fmt.Errorf("immich: read thumbnail: %w", err)
+		return fmt.Errorf("immich: read thumbnail: %w", err)
 	}
-	return data, nil
+	if n == 0 || n > maxThumbnail {
+		return fmt.Errorf("invalid thumbnail size: %d", n)
+	}
+	return nil
 }
 
 func AssetLink(publicURL, assetID string) string {

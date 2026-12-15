@@ -96,7 +96,8 @@ func TestDownloadThumbnail(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	data, err := New(srv.URL, testLogger()).WithKey("secret").DownloadThumbnail(context.Background(), "a1")
+	var data strings.Builder
+	err := New(srv.URL, testLogger()).WithKey("secret").DownloadThumbnail(context.Background(), "a1", &data)
 	if err != nil {
 		t.Fatalf("DownloadThumbnail: %v", err)
 	}
@@ -106,8 +107,8 @@ func TestDownloadThumbnail(t *testing.T) {
 	if gotKey != "secret" {
 		t.Errorf("key = %q", gotKey)
 	}
-	if string(data) != "jpeg-bytes" {
-		t.Errorf("data = %q", data)
+	if data.String() != "jpeg-bytes" {
+		t.Errorf("data = %q", data.String())
 	}
 }
 

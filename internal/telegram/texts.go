@@ -27,7 +27,7 @@ func rotateConfirmText(l *i18n.Locale) string { return l.T("texts.rotate_confirm
 
 // immich groups its rights by resource, the same order keeps the list easy to scan
 var permissionGroups = []struct {
-	title string
+	title    string
 	prefixes []string
 }{
 	{"asset", []string{"asset."}},
@@ -155,7 +155,6 @@ func (t *Bot) settingsKeyboard(user db.User) *models.InlineKeyboardMarkup {
 		},
 		{{Text: l.T("texts.btn_guide_telegram"), CallbackData: "set:guide_telegram"}},
 		{{Text: l.T("texts.btn_rotate"), CallbackData: "set:rotate"}},
-		{{Text: l.T("texts.btn_search_limit", searchLimitOf(user)), CallbackData: "set:search"}},
 		{{Text: l.T("texts.btn_tracker_window", windowLabel(l, t.trackerWindow(user))), CallbackData: "set:tracker"}},
 		{{Text: l.T("texts.btn_photo_geo", windowLabel(l, t.photoWindow(user)), radiusLabel(l, t.photoRadius(user))), CallbackData: "set:photo"}},
 		{{Text: l.T("texts.btn_geo_window", t.geoWindow(user)), CallbackData: "set:geo"}},

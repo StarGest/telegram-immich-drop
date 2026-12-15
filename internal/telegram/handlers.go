@@ -449,8 +449,16 @@ func (t *Bot) handleLocation(ctx context.Context, msg *models.Message, edited bo
 	}
 	l := t.loc(*user)
 
-	if pending, hasPending, err := t.db.PendingInput(ctx, user.TgID, time.Now()); err == nil && hasPending &&
-		pending.Kind == db.PendingGeoText && pending.BatchID != nil {
+	pending, hasPending, err := t.db.PendingInput(ctx, user.TgID, time.Now())
+	if err != nil {
+		t.logger.Error("location pending input", "tg_id", user.TgID, "err", err)
+		return
+	}
+	if hasPending && pending.Kind == db.PendingSearch && !edited && msg.Location.LivePeriod == 0 {
+		t.applySearchInput(ctx, msg, *user, pending)
+		return
+	}
+	if hasPending && pending.Kind == db.PendingGeoText && pending.BatchID != nil {
 		if batch, found, loadErr := t.db.BatchByID(ctx, *pending.BatchID); loadErr == nil && found {
 			t.applyGeoCoordinates(ctx, msg.Chat.ID, *user, batch,
 				msg.Location.Latitude, msg.Location.Longitude, rootManualLocation)

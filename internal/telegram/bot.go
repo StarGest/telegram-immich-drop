@@ -59,9 +59,8 @@ type Bot struct {
 	inlineSlots slotSet
 	inlineCache inlineCache
 
-	searchMu     sync.Mutex
-	searchCancel map[int64]context.CancelFunc
-	searchToken  map[int64]uint64
+	searchMu sync.Mutex
+	searches map[int64]*searchSession
 
 	uploadSem chan struct{}
 
@@ -90,8 +89,7 @@ func New(ctx context.Context, cfg *config.Config, database *db.DB, cipher *crypt
 		replaceOps:     make(map[int64]replaceOp),
 		timers:         make(map[int64]*time.Timer),
 		places:         make(map[string]placeEntry),
-		searchCancel:   make(map[int64]context.CancelFunc),
-		searchToken:    make(map[int64]uint64),
+		searches:       make(map[int64]*searchSession),
 		liveSeen:       make(map[string]liveEntry),
 		signer:         medialink.NewSigner(cfg.MediaSigningSecret, cfg.MediaSigningSecretOld, medialink.DefaultBucket),
 		inlineSlots:    newSlotSet(),
@@ -133,6 +131,11 @@ func (t *Bot) Start(ctx context.Context) {
 	t.api.Start(ctx)
 	// collecting batches stay open, restoreBatches closes them on the next start
 	t.stopTimers()
+	t.searchMu.Lock()
+	for id := range t.searches {
+		t.dropSearchLocked(id)
+	}
+	t.searchMu.Unlock()
 	t.drainWork()
 }
 

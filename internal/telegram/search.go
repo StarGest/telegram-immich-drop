@@ -1,10 +1,11 @@
 package telegram
 
 import (
-	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-telegram/bot"
@@ -17,88 +18,40 @@ import (
 
 const searchPageSize = 10
 
-const defaultSearchLimit = 20
-
-func searchLimitOf(user db.User) int {
-	if user.SearchLimit > 0 {
-		return user.SearchLimit
-	}
-	return defaultSearchLimit
-}
-
-func (t *Bot) beginSearch(parent context.Context, tgID int64) (context.Context, context.CancelFunc, uint64) {
-	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
-
-	t.searchMu.Lock()
-	previous := t.searchCancel[tgID]
-	t.searchToken[tgID]++
-	token := t.searchToken[tgID]
-	t.searchCancel[tgID] = cancel
-	t.searchMu.Unlock()
-
-	if previous != nil {
-		previous()
-	}
-	return ctx, cancel, token
-}
-
-func (t *Bot) finishSearch(tgID int64, token uint64) {
-	t.searchMu.Lock()
-	if t.searchToken[tgID] == token {
-		delete(t.searchCancel, tgID)
-	}
-	t.searchMu.Unlock()
-}
-
-func (t *Bot) cancelSearch(tgID int64) {
-	t.searchMu.Lock()
-	cancel := t.searchCancel[tgID]
-	delete(t.searchCancel, tgID)
-	t.searchMu.Unlock()
-
-	if cancel != nil {
-		cancel()
-	}
-}
-
-func (t *Bot) handleSearchCallback(ctx context.Context, cq *models.CallbackQuery, user db.User, action string) {
-	switch action {
-	case "cancel":
-		t.cancelSearch(user.TgID)
-		t.deleteInputMessage(ctx, cq.Message.Message)
-	case "pcancel":
-		t.clearPending(ctx, user.TgID)
-		t.deleteInputMessage(ctx, cq.Message.Message)
-	}
-}
-
 func (t *Bot) handleSearch(ctx context.Context, msg *models.Message, user db.User, query string, status *models.Message) {
-	l := t.loc(user)
 	query = strings.TrimSpace(query)
-	if query == "" {
+	if query == "" && msg.Location == nil {
+		t.searchMu.Lock()
+		t.dropSearchLocked(user.TgID)
+		t.searchMu.Unlock()
 		t.askSearchQuery(ctx, msg, user)
 		return
 	}
 	t.clearPending(ctx, user.TgID)
-
-	apiKey, err := t.userAPIKey(user)
-	if err != nil {
-		t.sendEphemeral(ctx, msg.Chat.ID, l.T("search.connect_immich"))
+	s := &searchSession{query: query, seen: make(map[string]bool)}
+	if msg.Location != nil {
+		s.lat, s.lon = msg.Location.Latitude, msg.Location.Longitude
+		s.radius = searchRadii[0]
+	}
+	if status == nil {
+		status = t.sendSearchStatus(ctx, t.loc(user), msg, s.progress(t.loc(user)))
+	}
+	if status == nil {
 		return
 	}
+	s.messageID = status.ID
+	t.searchMu.Lock()
+	defer t.searchMu.Unlock()
+	t.dropSearchLocked(user.TgID)
+	t.searches[user.TgID] = s
+	t.startPageLocked(user, s, status)
+}
 
-	limit := searchLimitOf(user)
-
-	statusText := l.T("search.searching", esc(truncateRunes(query, 80)))
-	if status != nil {
-		t.showSearchStatus(ctx, l, status, statusText)
-	} else {
-		status = t.sendSearchStatus(ctx, l, msg, statusText)
+func (s *searchSession) progress(l *i18n.Locale) string {
+	if s.radius > 0 {
+		return l.T("search.geo_searching", radiusLabel(l, s.radius))
 	}
-
-	t.spawn(func(ctx context.Context) {
-		t.runSearch(ctx, user, apiKey, query, limit, msg.Chat.ID, msg.MessageThreadID, status)
-	})
+	return l.T("search.searching", esc(truncateRunes(s.query, 80)))
 }
 
 func (t *Bot) askSearchQuery(ctx context.Context, msg *models.Message, user db.User) {
@@ -112,10 +65,11 @@ func (t *Bot) askSearchQuery(ctx context.Context, msg *models.Message, user db.U
 		Kind:      db.PendingSearch,
 		ExpiresAt: time.Now().Add(db.PendingInputTTL).Unix(),
 	}
-	if sent != nil {
-		id := int64(sent.ID)
-		pending.PromptMessageID = &id
+	if sent == nil {
+		return
 	}
+	id := int64(sent.ID)
+	pending.PromptMessageID = &id
 	if err := t.db.SetPendingInput(ctx, pending); err != nil {
 		t.logger.Error("set search pending failed", "tg_id", user.TgID, "err", err)
 	}
@@ -123,8 +77,7 @@ func (t *Bot) askSearchQuery(ctx context.Context, msg *models.Message, user db.U
 
 func (t *Bot) applySearchInput(ctx context.Context, msg *models.Message, user db.User, pending db.PendingInput) {
 	query := strings.TrimSpace(msg.Text)
-	if query == "" {
-		t.askSearchQuery(ctx, msg, user)
+	if query == "" && msg.Location == nil {
 		return
 	}
 	t.deleteInputMessage(ctx, msg)
@@ -134,20 +87,6 @@ func (t *Bot) applySearchInput(ctx context.Context, msg *models.Message, user db
 		status = &models.Message{ID: int(*pending.PromptMessageID), Chat: models.Chat{ID: msg.Chat.ID}}
 	}
 	t.handleSearch(ctx, msg, user, query, status)
-}
-
-func (t *Bot) showSearchStatus(ctx context.Context, l *i18n.Locale, status *models.Message, text string) {
-	_, err := t.api.EditMessageText(ctx, &bot.EditMessageTextParams{
-		ChatID:             status.Chat.ID,
-		MessageID:          status.ID,
-		Text:               text,
-		ParseMode:          models.ParseModeHTML,
-		ReplyMarkup:        cancelKeyboard(l, "s:cancel"),
-		LinkPreviewOptions: noLinkPreview(),
-	})
-	if err != nil && !strings.Contains(strings.ToLower(err.Error()), "not modified") {
-		t.logger.Debug("show search status failed", "err", err)
-	}
 }
 
 func (t *Bot) sendSearchStatus(ctx context.Context, l *i18n.Locale, msg *models.Message, text string) *models.Message {
@@ -170,70 +109,45 @@ func (t *Bot) sendSearchStatus(ctx context.Context, l *i18n.Locale, msg *models.
 	return sent
 }
 
-func (t *Bot) runSearch(ctx context.Context, user db.User, apiKey, query string, limit int,
-	chatID any, threadID int, status *models.Message) {
+func (t *Bot) runSearchPage(ctx, parent context.Context, user db.User, s *searchSession, status *models.Message) *models.Message {
 	l := t.loc(user)
-	searchCtx, cancel, token := t.beginSearch(ctx, user.TgID)
-	defer cancel()
-	defer t.finishSearch(user.TgID, token)
-
-	stopSpinner := t.startSearchSpinner(ctx, status,
-		l.T("search.spinner", esc(truncateRunes(query, 60))), cancelKeyboard(l, "s:cancel"))
-	deferred := false
-	stopOnce := func() {
-		if deferred {
-			return
-		}
-		deferred = true
-		stopSpinner()
-	}
-	defer stopOnce()
-
-	client := t.immich.WithKey(apiKey)
-	assets, total, err := client.SmartSearch(searchCtx, query, limit, 0)
-	if t.searchStopped(searchCtx) {
-		return
-	}
+	text := s.progress(l)
+	markup := cancelKeyboard(l, "s:cancel")
+	t.editSearchStatus(ctx, status, text, markup)
+	stop := sync.OnceFunc(t.startSearchSpinner(ctx, status, text, markup))
+	defer stop()
+	key, err := t.userAPIKey(user)
 	if err != nil {
-		stopOnce()
-		t.logger.Warn("smart search failed", "tg_id", user.TgID, "err", err)
-		t.editSearchStatus(ctx, status,
-			l.T("search.failed"), closeKeyboard(l))
-		return
+		stop()
+		t.editSearchStatus(parent, status, l.T("search.connect_immich"), closeKeyboard(l))
+		return nil
 	}
-	if len(assets) == 0 {
-		stopOnce()
-		t.editSearchStatus(ctx, status,
-			l.T("search.nothing", esc(truncateRunes(query, 80))), closeKeyboard(l))
-		return
+	client := t.immich.WithKey(key)
+	err = s.load(ctx, client, user.ImmichUserID)
+	n := min(searchPageSize, len(s.ids))
+	if err == nil && n > 0 {
+		var sent int
+		sent, err = t.sendSearchMedia(ctx, client, status.Chat.ID, status.MessageThreadID, s.ids[:n])
+		s.ids = s.ids[n:]
+		s.shown += sent
+		s.skipped += n - sent
 	}
-
-	thumbs := make([][]byte, len(assets))
-	for i, asset := range assets {
-		if searchCtx.Err() != nil {
-			return
-		}
-		data, thumbErr := client.DownloadThumbnail(searchCtx, asset.ID)
-		if thumbErr != nil {
-			t.logger.Debug("thumbnail failed", "asset_id", asset.ID, "err", thumbErr)
-			continue
-		}
-		thumbs[i] = data
+	stop()
+	if ctx.Err() == context.Canceled {
+		return nil
 	}
-	if t.searchStopped(searchCtx) {
-		return
+	if err != nil || ctx.Err() != nil {
+		t.logger.Warn("search error", "tg_id", user.TgID, "timeout", ctx.Err() != nil, "error_type", fmt.Sprintf("%T", err))
+		t.editSearchStatus(parent, status, l.T("search.failed"), closeKeyboard(l))
+		return nil
 	}
-
-	stopSpinner()
-
-	summary := l.T("search.found", esc(truncateRunes(query, 60)), total, len(assets))
-	t.editSearchStatus(ctx, status, summary, closeKeyboard(l))
-
-	t.sendSearchMedia(ctx, chatID, threadID, assets, thumbs)
-}
-
-func (t *Bot) searchStopped(ctx context.Context) bool {
-	return ctx.Err() != nil
+	summary, buttons := s.summary(l, n == 0)
+	next, err := t.api.SendMessage(ctx, &bot.SendMessageParams{ChatID: status.Chat.ID, MessageThreadID: status.MessageThreadID, Text: summary, ParseMode: models.ParseModeHTML, ReplyMarkup: buttons, LinkPreviewOptions: noLinkPreview()})
+	if err != nil {
+		t.editSearchStatus(parent, status, l.T("search.failed"), closeKeyboard(l))
+		return nil
+	}
+	return next
 }
 
 func (t *Bot) editSearchStatus(ctx context.Context, status *models.Message, text string, markup models.ReplyMarkup) {
@@ -292,59 +206,36 @@ func (t *Bot) startSearchSpinner(ctx context.Context, status *models.Message, te
 	}
 }
 
-func (t *Bot) sendSearchMedia(ctx context.Context, chatID any, threadID int,
-	assets []immich.SearchAsset, thumbs [][]byte) {
-	for start := 0; start < len(assets); start += searchPageSize {
-		end := start + searchPageSize
-		if end > len(assets) {
-			end = len(assets)
+func (t *Bot) sendSearchMedia(ctx context.Context, client *immich.Client, chatID int64, threadID int, ids []string) (int, error) {
+	media := make([]models.InputMedia, 0, len(ids))
+	var single *os.File
+	for i, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return 0, err
 		}
-
-		media := make([]models.InputMedia, 0, end-start)
-		var single []byte
-		for i := start; i < end; i++ {
-			if len(thumbs[i]) == 0 {
-				continue
-			}
-			if single == nil {
-				single = thumbs[i]
-			}
-			media = append(media, &models.InputMediaPhoto{
-				Media:           fmt.Sprintf("attach://thumb%d.jpg", i),
-				MediaAttachment: bytes.NewReader(thumbs[i]),
-			})
+		f, err := os.CreateTemp("", "search-*.jpg")
+		if err != nil {
+			return 0, err
 		}
-
-		if len(media) == 0 {
+		defer os.Remove(f.Name())
+		defer f.Close()
+		if err := client.DownloadThumbnail(ctx, id, f); err != nil {
 			continue
 		}
-		if len(media) == 1 {
-			t.sendSearchPhoto(ctx, chatID, threadID, single)
-			continue
+		if _, err := f.Seek(0, 0); err != nil {
+			return 0, err
 		}
-
-		params := &bot.SendMediaGroupParams{ChatID: chatID, Media: media}
-		if threadID != 0 {
-			params.MessageThreadID = threadID
-		}
-		if _, err := t.api.SendMediaGroup(ctx, params); err != nil {
-			t.logger.Warn("send media group failed", "err", err)
-		}
+		single = f
+		media = append(media, &models.InputMediaPhoto{Media: fmt.Sprintf("attach://thumb%d.jpg", i), MediaAttachment: f})
 	}
-}
-
-func (t *Bot) sendSearchPhoto(ctx context.Context, chatID any, threadID int, data []byte) {
-	params := &bot.SendPhotoParams{
-		ChatID: chatID,
-		Photo: &models.InputFileUpload{
-			Filename: "preview.jpg",
-			Data:     bytes.NewReader(data),
-		},
-	}
-	if threadID != 0 {
-		params.MessageThreadID = threadID
-	}
-	if _, err := t.api.SendPhoto(ctx, params); err != nil {
-		t.logger.Warn("send search photo failed", "err", err)
+	switch len(media) {
+	case 0:
+		return 0, ctx.Err()
+	case 1:
+		_, err := t.api.SendPhoto(ctx, &bot.SendPhotoParams{ChatID: chatID, MessageThreadID: threadID, Photo: &models.InputFileUpload{Filename: "preview.jpg", Data: single}})
+		return 1, err
+	default:
+		_, err := t.api.SendMediaGroup(ctx, &bot.SendMediaGroupParams{ChatID: chatID, MessageThreadID: threadID, Media: media})
+		return len(media), err
 	}
 }

@@ -119,27 +119,3 @@ func TestHumanDate(t *testing.T) {
 		t.Errorf("humanDate bad = %q", got)
 	}
 }
-
-func TestSearchLimitOf(t *testing.T) {
-	if got := searchLimitOf(db.User{}); got != 20 {
-		t.Errorf("default limit = %d, want 20", got)
-	}
-	if got := searchLimitOf(db.User{SearchLimit: 30}); got != 30 {
-		t.Errorf("limit = %d, want 30", got)
-	}
-}
-
-func TestSearchLimitKeyboard(t *testing.T) {
-	kb := searchLimitKeyboard(i18n.Default(), db.User{SearchLimit: 20})
-	if len(kb.InlineKeyboard) != 5 {
-		t.Fatalf("rows = %d, want 5", len(kb.InlineKeyboard))
-	}
-	for i, want := range []string{"set:searchset:5", "set:searchset:10", "set:searchset:20", "set:searchset:30"} {
-		if got := kb.InlineKeyboard[i][0].CallbackData; got != want {
-			t.Errorf("row %d = %q, want %q", i, got, want)
-		}
-	}
-	if kb.InlineKeyboard[4][0].CallbackData != "set:back" {
-		t.Errorf("last row = %q", kb.InlineKeyboard[4][0].CallbackData)
-	}
-}

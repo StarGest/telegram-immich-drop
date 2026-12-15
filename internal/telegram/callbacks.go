@@ -59,7 +59,7 @@ func (t *Bot) handleCallback(ctx context.Context, cq *models.CallbackQuery) {
 	case "am":
 		t.handleAlbumManagerCallback(ctx, cq, user, rest)
 	case "s":
-		t.handleSearchCallback(ctx, cq, user, rest)
+		answer = t.handleSearchCallback(ctx, cq, user, rest)
 	case "f":
 		t.handleFaceCallback(ctx, cq, user, rest, &answer)
 	case "gpx":
@@ -80,11 +80,6 @@ func (t *Bot) handleSettingsCallback(ctx context.Context, cq *models.CallbackQue
 
 	if code, ok := strings.CutPrefix(action, "lang:"); ok {
 		t.setLang(ctx, cq, user, code)
-		return
-	}
-
-	if limit, ok := strings.CutPrefix(action, "searchset:"); ok {
-		t.setSearchLimit(ctx, cq, user, limit)
 		return
 	}
 
@@ -132,9 +127,6 @@ func (t *Bot) handleSettingsCallback(ctx context.Context, cq *models.CallbackQue
 	case "lang":
 		t.editMessage(ctx, cq, l.T("texts.lang_menu", esc(l.Name), esc(i18n.Default().Name)), langKeyboard(l, user))
 
-	case "search":
-		t.editMessage(ctx, cq, l.T("cb.search_pick"), searchLimitKeyboard(l, user))
-
 	case "tracker":
 		t.editMessage(ctx, cq, t.trackerWindowText(user), trackerWindowKeyboard(l, user))
 
@@ -160,35 +152,6 @@ func (t *Bot) handleSettingsCallback(ctx context.Context, cq *models.CallbackQue
 		}
 		t.editMessage(ctx, cq, l.T("cb.cancelled_settings"), nil)
 	}
-}
-
-func searchLimitKeyboard(l *i18n.Locale, user db.User) *models.InlineKeyboardMarkup {
-	rows := make([][]models.InlineKeyboardButton, 0, 4)
-	for _, limit := range []int{5, 10, 20, 30} {
-		rows = append(rows, []models.InlineKeyboardButton{{
-			Text:         l.T("cb.results_n", limit),
-			CallbackData: fmt.Sprintf("set:searchset:%d", limit),
-		}})
-	}
-	rows = append(rows, []models.InlineKeyboardButton{{
-		Text: l.T("cb.btn_back"), CallbackData: "set:back",
-	}})
-	return &models.InlineKeyboardMarkup{InlineKeyboard: rows}
-}
-
-func (t *Bot) setSearchLimit(ctx context.Context, cq *models.CallbackQuery, user db.User, raw string) {
-	l := t.loc(user)
-	limit, err := strconv.Atoi(raw)
-	if err != nil || (limit != 5 && limit != 10 && limit != 20 && limit != 30) {
-		return
-	}
-	if err := t.db.SetSearchLimit(ctx, user.TgID, limit); err != nil {
-		t.logger.Error("set search limit failed", "tg_id", user.TgID, "err", err)
-		t.editMessage(ctx, cq, l.T("cb.save_failed"), nil)
-		return
-	}
-	user.SearchLimit = limit
-	t.editMessage(ctx, cq, t.settingsText(user), t.settingsKeyboard(user))
 }
 
 func (t *Bot) trackerWindowText(user db.User) string {

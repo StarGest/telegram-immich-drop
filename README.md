@@ -212,7 +212,7 @@ Instructions for adding a new language are in [doc/localization.md](doc/localiza
 | `/settings` | Immich key, tracker link, location windows, map, period album and language. |
 | `/status` | Information about the last upload, active album and tracker point. |
 | `/albums` | Management of albums, members and public links. |
-| `/search` | Smart search for photos and videos in the Immich library. |
+| `/search` | Find photos and videos by text or photos near a map pin. |
 | `/face` | Tagging people, setting names, birth dates, covers and merging profiles. |
 | `/help` | Help. |
 | `/forget` | Deleting the tracker point history. |
