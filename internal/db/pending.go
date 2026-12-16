@@ -73,6 +73,9 @@ func (d *DB) PendingInput(ctx context.Context, tgID int64, now time.Time) (Pendi
 	}
 
 	if p.ExpiresAt <= now.Unix() {
+		if p.Kind == PendingSearch {
+			return PendingInput{}, false, nil
+		}
 		if err := d.ClearPendingInput(ctx, tgID); err != nil {
 			return PendingInput{}, false, err
 		}
@@ -86,4 +89,29 @@ func (d *DB) ClearPendingInput(ctx context.Context, tgID int64) error {
 		return fmt.Errorf("db: clear pending input: %w", err)
 	}
 	return nil
+}
+
+func (d *DB) TakeSearchPrompt(ctx context.Context, id int64, prompt int64) (bool, error) {
+	res, err := d.ExecContext(ctx, `DELETE FROM pending_input WHERE tg_id=? AND kind=? AND prompt_message_id=?`, id, PendingSearch, prompt)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+func (d *DB) ExpiredSearchPrompts(ctx context.Context, now time.Time) ([]PendingInput, error) {
+	rows, err := d.QueryContext(ctx, `SELECT tg_id,prompt_message_id FROM pending_input WHERE kind=? AND expires_at<=?`, PendingSearch, now.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PendingInput
+	for rows.Next() {
+		var p PendingInput
+		if err := rows.Scan(&p.TgID, &p.PromptMessageID); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }

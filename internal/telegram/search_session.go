@@ -10,6 +10,7 @@ import (
 	"github.com/StarGest/telegram-immich-drop/internal/db"
 	"github.com/StarGest/telegram-immich-drop/internal/i18n"
 	"github.com/StarGest/telegram-immich-drop/internal/immich"
+	"github.com/StarGest/telegram-immich-drop/internal/maps"
 	"github.com/go-telegram/bot/models"
 )
 
@@ -19,12 +20,14 @@ var searchRadii = []int{100, 250, 500, 1000, 2000, 5000}
 
 type searchSession struct {
 	// searchMu protects the active message and the handoff between page workers
-	messageID int
-	cancel    context.CancelFunc
-	timer     *time.Timer
-	expires   time.Time
+	messageID                   int
+	place, finalText, published string
+	cancel                      context.CancelFunc
+	timer                       *time.Timer
+	expires                     time.Time
 
 	query          string
+	link           *maps.Link
 	lat, lon       float64
 	radius         int
 	page           int
@@ -56,25 +59,19 @@ func (t *Bot) handleSearchCallback(ctx context.Context, cq *models.CallbackQuery
 		return expired
 	}
 	if action == "pcancel" {
-		p, ok, err := t.db.PendingInput(ctx, id, time.Now())
-		if err == nil && ok && p.Kind == db.PendingSearch && p.PromptMessageID != nil && *p.PromptMessageID == int64(msg.ID) {
-			t.clearPending(ctx, id)
-		}
-		t.deleteInputMessage(ctx, msg)
+		mid := int64(msg.ID)
+		t.dismissPrompt(ctx, db.PendingInput{TgID: id, PromptMessageID: &mid})
+		return ""
+	}
+	if action == "cancel" {
+		t.closeSearch(ctx, id, msg.ID, false)
 		return ""
 	}
 	t.searchMu.Lock()
 	s := t.searches[id]
 	if s == nil || s.messageID != msg.ID || (s.cancel == nil && !time.Now().Before(s.expires)) {
 		t.searchMu.Unlock()
-		t.deleteInputMessage(ctx, msg)
 		return expired
-	}
-	if action == "cancel" {
-		t.dropSearchLocked(id)
-		t.searchMu.Unlock()
-		t.deleteInputMessage(ctx, msg)
-		return ""
 	}
 	if s.cancel != nil {
 		t.searchMu.Unlock()
@@ -118,15 +115,11 @@ func (t *Bot) startPageLocked(user db.User, s *searchSession, status *models.Mes
 			return
 		}
 		s.messageID = next.ID
+		s.published = s.finalText
 		s.cancel = nil
 		s.expires = time.Now().Add(searchTTL)
-		s.timer = time.AfterFunc(searchTTL, func() {
-			t.searchMu.Lock()
-			defer t.searchMu.Unlock()
-			if t.searches[id] == s && s.cancel == nil && !time.Now().Before(s.expires) {
-				t.dropSearchLocked(id)
-			}
-		})
+		mid := next.ID
+		s.timer = time.AfterFunc(searchTTL, func() { t.spawn(func(ctx context.Context) { t.closeSearch(ctx, id, mid, true) }) })
 		t.searchMu.Unlock()
 		t.deleteInputMessage(parent, status)
 	})
@@ -168,16 +161,35 @@ func (s *searchSession) load(ctx context.Context, c *immich.Client, owner string
 	return nil
 }
 
-func (s *searchSession) summary(l *i18n.Locale, empty bool) (string, *models.InlineKeyboardMarkup) {
-	text := l.T("search.found", esc(truncateRunes(s.query, 60)), s.shown)
+func (t *Bot) closeSearch(ctx context.Context, id int64, mid int, expired bool) {
+	t.searchMu.Lock()
+	s := t.searches[id]
+	if s == nil || mid != 0 && s.messageID != mid || expired && s.cancel != nil {
+		t.searchMu.Unlock()
+		return
+	}
+	msg := &models.Message{ID: s.messageID, Chat: models.Chat{ID: id}}
+	text := s.published
+	t.dropSearchLocked(id)
+	t.searchMu.Unlock()
+	if text == "" {
+		t.deleteInputMessage(ctx, msg)
+		return
+	}
+	t.editSearchStatus(ctx, msg, text, nil)
+}
+func (s *searchSession) resultText(l *i18n.Locale) string {
 	if s.radius > 0 {
-		r := radiusLabel(l, s.radius)
-		text = l.T("search.geo_found", r, s.shown, len(s.seen))
-		if empty {
-			text = l.T("search.geo_empty", r)
-		}
+		return l.T("search.geo_found", s.place, radiusLabel(l, s.radius), s.shown, len(s.seen))
+	}
+	return l.T("search.found", esc(truncateRunes(s.query, 180)), s.shown)
+}
+func (s *searchSession) summary(l *i18n.Locale, empty bool) (string, *models.InlineKeyboardMarkup) {
+	text := s.resultText(l)
+	if empty && s.radius > 0 {
+		text = l.T("search.geo_empty", s.place, radiusLabel(l, s.radius))
 	} else if empty && s.shown == 0 {
-		text = l.T("search.nothing", esc(truncateRunes(s.query, 80)))
+		text = l.T("search.nothing", esc(truncateRunes(s.query, 180)))
 	}
 	if s.skipped > 0 {
 		text += "\n" + l.T("search.skipped", s.skipped)

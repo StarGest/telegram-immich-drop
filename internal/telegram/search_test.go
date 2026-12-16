@@ -15,7 +15,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/StarGest/telegram-immich-drop/internal/crypto"
-	"github.com/StarGest/telegram-immich-drop/internal/db"
+
 	"github.com/StarGest/telegram-immich-drop/internal/i18n"
 	"github.com/StarGest/telegram-immich-drop/internal/immich"
 )
@@ -133,7 +133,7 @@ func TestSearchLocationFlow(t *testing.T) {
 	}
 	msg := &models.Message{Chat: models.Chat{ID: 1, Type: models.ChatTypePrivate}, From: &models.User{ID: 1}}
 	b.handleSearch(ctx, msg, user, "", nil)
-	if _, ok, err := d.PendingInput(ctx, 1, time.Now().Add(db.PendingInputTTL)); err != nil || ok {
+	if _, ok, err := d.PendingInput(ctx, 1, time.Now().Add(5*time.Minute)); err != nil || ok {
 		t.Fatal("pending did not expire", err)
 	}
 	b.handleSearch(ctx, msg, user, "", nil)
@@ -167,5 +167,15 @@ func TestSearchLocationFlow(t *testing.T) {
 	click(int(last.Load()), "cancel")
 	if len(b.searches) != 0 {
 		t.Fatal("session survived cancel")
+	}
+}
+
+func TestSearchFinalCard(t *testing.T) {
+	l := i18n.Default()
+	s := searchSession{radius: 100, shown: 1, place: "Place", seen: map[string]bool{"a": true}}
+	text, _ := s.summary(l, false)
+	final := s.resultText(l)
+	if !strings.Contains(text, l.T("search.expand")) || strings.Contains(final, l.T("search.expand")) || !strings.Contains(final, "Place") || strings.Contains(final, "%!") {
+		t.Fatal(text, final)
 	}
 }

@@ -14,24 +14,25 @@ import (
 	"github.com/StarGest/telegram-immich-drop/internal/db"
 	"github.com/StarGest/telegram-immich-drop/internal/i18n"
 	"github.com/StarGest/telegram-immich-drop/internal/immich"
+	"github.com/StarGest/telegram-immich-drop/internal/maps"
 )
 
 const searchPageSize = 10
 
 func (t *Bot) handleSearch(ctx context.Context, msg *models.Message, user db.User, query string, status *models.Message) {
 	query = strings.TrimSpace(query)
+	t.closeSearch(ctx, user.TgID, 0, false)
 	if query == "" && msg.Location == nil {
-		t.searchMu.Lock()
-		t.dropSearchLocked(user.TgID)
-		t.searchMu.Unlock()
 		t.askSearchQuery(ctx, msg, user)
 		return
 	}
-	t.clearPending(ctx, user.TgID)
 	s := &searchSession{query: query, seen: make(map[string]bool)}
 	if msg.Location != nil {
 		s.lat, s.lon = msg.Location.Latitude, msg.Location.Longitude
 		s.radius = searchRadii[0]
+	} else if link := maps.FirstLink(query); link != nil {
+		s.query = ""
+		s.link = link
 	}
 	if status == nil {
 		status = t.sendSearchStatus(ctx, t.loc(user), msg, s.progress(t.loc(user)))
@@ -48,6 +49,9 @@ func (t *Bot) handleSearch(ctx context.Context, msg *models.Message, user db.Use
 }
 
 func (s *searchSession) progress(l *i18n.Locale) string {
+	if s.link != nil {
+		return l.T("search.link_wait")
+	}
 	if s.radius > 0 {
 		return l.T("search.geo_searching", radiusLabel(l, s.radius))
 	}
@@ -63,7 +67,7 @@ func (t *Bot) askSearchQuery(ctx context.Context, msg *models.Message, user db.U
 	pending := db.PendingInput{
 		TgID:      user.TgID,
 		Kind:      db.PendingSearch,
-		ExpiresAt: time.Now().Add(db.PendingInputTTL).Unix(),
+		ExpiresAt: time.Now().Add(5 * time.Minute).Unix(),
 	}
 	if sent == nil {
 		return
@@ -80,8 +84,13 @@ func (t *Bot) applySearchInput(ctx context.Context, msg *models.Message, user db
 	if query == "" && msg.Location == nil {
 		return
 	}
+	if pending.PromptMessageID == nil {
+		return
+	}
+	if ok, err := t.db.TakeSearchPrompt(ctx, user.TgID, *pending.PromptMessageID); err != nil || !ok {
+		return
+	}
 	t.deleteInputMessage(ctx, msg)
-
 	var status *models.Message
 	if pending.PromptMessageID != nil {
 		status = &models.Message{ID: int(*pending.PromptMessageID), Chat: models.Chat{ID: msg.Chat.ID}}
@@ -122,6 +131,31 @@ func (t *Bot) runSearchPage(ctx, parent context.Context, user db.User, s *search
 		t.editSearchStatus(parent, status, l.T("search.connect_immich"), closeKeyboard(l))
 		return nil
 	}
+	if s.link != nil {
+		point, ok := s.link.Resolve(ctx)
+		if !ok {
+			stop()
+			if ctx.Err() == nil {
+				t.editSearchStatus(ctx, status, l.T("search.link_failed"), closeKeyboard(l))
+			}
+			return nil
+		}
+		s.lat, s.lon = point.Lat, point.Lon
+		s.radius = searchRadii[0]
+		s.link = nil
+	}
+	if s.radius > 0 && s.place == "" {
+		label := fmt.Sprintf("%.6f, %.6f", s.lat, s.lon)
+		if t.geocoder != nil {
+			lookup, cancel := context.WithTimeout(ctx, 3*time.Second)
+			name, e := t.geocoder.Reverse(lookup, key, user.Lang, s.lat, s.lon)
+			cancel()
+			if e == nil && strings.TrimSpace(name) != "" {
+				label = truncateRunes(name, 180)
+			}
+		}
+		s.place = fmt.Sprintf(`<a href="%s">%s</a>`, esc(maps.URL(user.MapProvider, s.lat, s.lon)), esc(label))
+	}
 	client := t.immich.WithKey(key)
 	err = s.load(ctx, client, user.ImmichUserID)
 	n := min(searchPageSize, len(s.ids))
@@ -142,6 +176,10 @@ func (t *Bot) runSearchPage(ctx, parent context.Context, user db.User, s *search
 		return nil
 	}
 	summary, buttons := s.summary(l, n == 0)
+	s.finalText = ""
+	if s.shown > 0 {
+		s.finalText = s.resultText(l)
+	}
 	next, err := t.api.SendMessage(ctx, &bot.SendMessageParams{ChatID: status.Chat.ID, MessageThreadID: status.MessageThreadID, Text: summary, ParseMode: models.ParseModeHTML, ReplyMarkup: buttons, LinkPreviewOptions: noLinkPreview()})
 	if err != nil {
 		t.editSearchStatus(parent, status, l.T("search.failed"), closeKeyboard(l))
@@ -237,5 +275,32 @@ func (t *Bot) sendSearchMedia(ctx context.Context, client *immich.Client, chatID
 	default:
 		_, err := t.api.SendMediaGroup(ctx, &bot.SendMediaGroupParams{ChatID: chatID, MessageThreadID: threadID, Media: media})
 		return len(media), err
+	}
+}
+
+func (t *Bot) dismissPrompt(ctx context.Context, p db.PendingInput) {
+	if p.PromptMessageID == nil {
+		return
+	}
+	if ok, err := t.db.TakeSearchPrompt(ctx, p.TgID, *p.PromptMessageID); err == nil && ok {
+		t.deleteInputMessage(ctx, &models.Message{ID: int(*p.PromptMessageID), Chat: models.Chat{ID: p.TgID}})
+	}
+}
+func (t *Bot) watchSearchPrompts(ctx context.Context) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		prompts, err := t.db.ExpiredSearchPrompts(ctx, time.Now())
+		if err != nil && ctx.Err() == nil {
+			t.logger.Warn("expired search prompts", "err", err)
+		}
+		for _, p := range prompts {
+			t.dismissPrompt(ctx, p)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

@@ -125,6 +125,7 @@ func New(ctx context.Context, cfg *config.Config, database *db.DB, cipher *crypt
 func (t *Bot) Start(ctx context.Context) {
 	t.logger.Info("telegram bot started", "username", t.username)
 	t.restoreBatches(ctx)
+	go t.watchSearchPrompts(ctx)
 	go t.runFileJanitor(ctx)
 	go t.runAlbumNotifier(ctx)
 	go t.runFaceJanitor(ctx)
@@ -291,6 +292,9 @@ func (t *Bot) handleUpdate(ctx context.Context, b *bot.Bot, update *models.Updat
 	case msg.Contact != nil:
 		t.handleContact(ctx, msg)
 	case isMediaMessage(msg):
+		if p, ok, err := t.db.PendingInput(ctx, msg.From.ID, time.Now()); err == nil && ok && p.Kind == db.PendingSearch {
+			t.dismissPrompt(ctx, p)
+		}
 		t.handleMedia(ctx, msg)
 	}
 }
